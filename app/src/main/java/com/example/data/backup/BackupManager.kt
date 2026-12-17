@@ -2,6 +2,7 @@ package com.example.data.backup
 
 import com.example.data.db.AttachmentEntity
 import com.example.data.db.CompletionLogEntity
+import com.example.data.db.NoteEntity
 import com.example.data.db.ProjectEntity
 import com.example.data.db.ReminderEntity
 import com.example.data.db.SmartListEntity
@@ -46,6 +47,7 @@ data class BackupPayload(
   val history: List<TaskHistoryEntity>,
   val completionLogs: List<CompletionLogEntity>,
   val smartLists: List<SmartListEntity>,
+  val notes: List<NoteEntity> = emptyList(),
   val preferences: AppPreferences?,
 )
 
@@ -56,6 +58,7 @@ data class BackupPreview(
   val projectsCount: Int,
   val tagsCount: Int,
   val smartListsCount: Int,
+  val notesCount: Int = 0,
   val payload: BackupPayload,
 )
 
@@ -241,6 +244,24 @@ object BackupManager {
         }
       })
 
+      put("notes", JSONArray().apply {
+        dao.getAllNotesOnce().forEach { n ->
+          put(JSONObject().apply {
+            put("id", n.id)
+            put("syncId", n.syncId)
+            put("title", n.title)
+            put("content", n.content)
+            put("colorHex", n.colorHex)
+            put("isPinned", n.isPinned)
+            put("isFavorite", n.isFavorite)
+            put("isDeleted", n.isDeleted)
+            put("isDemo", n.isDemo)
+            put("createdAtMillis", n.createdAtMillis)
+            put("updatedAtMillis", n.updatedAtMillis)
+          })
+        }
+      })
+
       put("preferences", encodePrefs(prefs))
     }
     return root.toString(2)
@@ -272,6 +293,7 @@ object BackupManager {
       val historyArr = root.optJSONArray("history") ?: JSONArray()
       val logsArr = root.optJSONArray("completionLogs") ?: JSONArray()
       val smartArr = root.optJSONArray("smartLists") ?: JSONArray()
+      val notesArr = root.optJSONArray("notes") ?: JSONArray()
 
       val lists = buildList {
         for (i in 0 until listsArr.length()) {
@@ -481,6 +503,27 @@ object BackupManager {
         }
       }
 
+      val notes = buildList {
+        for (i in 0 until notesArr.length()) {
+          val o = notesArr.getJSONObject(i)
+          add(
+            NoteEntity(
+              id = o.getLong("id"),
+              syncId = o.optString("syncId", java.util.UUID.randomUUID().toString()),
+              title = o.optString("title", "Заметка"),
+              content = o.optString("content", ""),
+              colorHex = o.optLong("colorHex", 0xFF4F46E5),
+              isPinned = o.optBoolean("isPinned", false),
+              isFavorite = o.optBoolean("isFavorite", false),
+              isDeleted = o.optBoolean("isDeleted", false),
+              isDemo = o.optBoolean("isDemo", false),
+              createdAtMillis = o.optLong("createdAtMillis", System.currentTimeMillis()),
+              updatedAtMillis = o.optLong("updatedAtMillis", System.currentTimeMillis()),
+            )
+          )
+        }
+      }
+
       val prefs = root.optJSONObject("preferences")?.let { decodePrefs(it) }
       val exportedAt = root.optLong("exportedAtMillis", System.currentTimeMillis())
 
@@ -498,6 +541,7 @@ object BackupManager {
           history = history,
           completionLogs = completionLogs,
           smartLists = smartLists,
+          notes = notes,
           preferences = prefs,
         )
 
@@ -509,6 +553,7 @@ object BackupManager {
           projectsCount = projects.size,
           tagsCount = tags.size,
           smartListsCount = smartLists.size,
+          notesCount = notes.size,
           payload = payload,
         )
       )
@@ -547,6 +592,15 @@ object BackupManager {
       put("showCompletedOnHome", p.showCompletedOnHome)
       put("showCalendarOverdueStrip", p.showCalendarOverdueStrip)
       put("showStreakWidget", p.showStreakWidget)
+      put("aiEnabled", p.aiEnabled)
+      put("aiLanguageTag", p.aiLanguageTag)
+      put("aiVoiceName", p.aiVoiceName)
+      put("aiSpeechRate", p.aiSpeechRate.toDouble())
+      put("aiVolume", p.aiVolume.toDouble())
+      put("aiAutoSpeak", p.aiAutoSpeak)
+      put("aiShowTranscriptBeforeSend", p.aiShowTranscriptBeforeSend)
+      put("aiPreviewSimpleCommands", p.aiPreviewSimpleCommands)
+      put("aiConfirmDestructiveActions", p.aiConfirmDestructiveActions)
     }
 
   private fun decodePrefs(o: JSONObject): AppPreferences {
@@ -600,6 +654,15 @@ object BackupManager {
       showCompletedOnHome = o.optBoolean("showCompletedOnHome", true),
       showCalendarOverdueStrip = o.optBoolean("showCalendarOverdueStrip", true),
       showStreakWidget = o.optBoolean("showStreakWidget", true),
+      aiEnabled = o.optBoolean("aiEnabled", true),
+      aiLanguageTag = o.optString("aiLanguageTag", "ru-RU"),
+      aiVoiceName = o.optString("aiVoiceName", ""),
+      aiSpeechRate = o.optDouble("aiSpeechRate", 1.0).toFloat().coerceIn(0.6f, 1.6f),
+      aiVolume = o.optDouble("aiVolume", 1.0).toFloat().coerceIn(0.1f, 1.0f),
+      aiAutoSpeak = o.optBoolean("aiAutoSpeak", true),
+      aiShowTranscriptBeforeSend = o.optBoolean("aiShowTranscriptBeforeSend", true),
+      aiPreviewSimpleCommands = o.optBoolean("aiPreviewSimpleCommands", false),
+      aiConfirmDestructiveActions = o.optBoolean("aiConfirmDestructiveActions", true),
     )
   }
 

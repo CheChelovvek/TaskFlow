@@ -7,10 +7,20 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.TaskFlowApplication
+import com.example.ai.AiActionStatus
+import com.example.ai.AiChatMessage
+import com.example.ai.AiContextSnapshot
+import com.example.ai.AiTurnRole
+import com.example.ai.VoiceInputManager
+import com.example.ai.VoiceInputState
+import com.example.ai.VoiceOption
+import com.example.ai.VoiceOutputManager
 import com.example.data.backup.BackupPreview
 import com.example.data.backup.BackupValidationResult
 import com.example.data.backup.SmartFilterSerializer
+import com.example.data.db.AiCommandHistoryEntity
 import com.example.data.db.CompletionLogEntity
+import com.example.data.db.NoteEntity
 import com.example.data.db.ProjectEntity
 import com.example.data.db.SmartListEntity
 import com.example.data.db.SubtaskEntity
@@ -51,6 +61,9 @@ class TaskFlowViewModel(application: Application) : AndroidViewModel(application
   private val repo = app.taskRepository
   private val settingsRepo = app.settingsRepository
   private val syncEngine = app.syncEngine
+  private val aiRepo = app.taskAiRepository
+  private val voiceInput = VoiceInputManager(application)
+  private val voiceOutput = VoiceOutputManager(application)
 
   val preferences: StateFlow<AppPreferences> =
     settingsRepo.preferencesFlow.stateIn(
@@ -93,6 +106,39 @@ class TaskFlowViewModel(application: Application) : AndroidViewModel(application
       started = SharingStarted.WhileSubscribed(5000),
       initialValue = emptyList(),
     )
+
+  val notes: StateFlow<List<NoteEntity>> =
+    repo.allNotes.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5000),
+      initialValue = emptyList(),
+    )
+
+  val aiCommandHistory: StateFlow<List<AiCommandHistoryEntity>> =
+    repo.aiCommandHistory.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5000),
+      initialValue = emptyList(),
+    )
+
+  val voiceInputState: StateFlow<VoiceInputState> = voiceInput.state
+  val isAiSpeaking: StateFlow<Boolean> = voiceOutput.isSpeaking
+  val availableVoices: StateFlow<List<VoiceOption>> = voiceOutput.availableVoices
+
+  val aiStatusNotice: String = aiRepo.statusNotice
+  val isAiFirebaseConnected: Boolean = aiRepo.isFirebaseConnected
+
+  private val _aiMessages = MutableStateFlow<List<AiChatMessage>>(emptyList())
+  val aiMessages: StateFlow<List<AiChatMessage>> = _aiMessages.asStateFlow()
+
+  private val _aiProcessing = MutableStateFlow(false)
+  val aiProcessing: StateFlow<Boolean> = _aiProcessing.asStateFlow()
+
+  private val _aiDraftInput = MutableStateFlow("")
+  val aiDraftInput: StateFlow<String> = _aiDraftInput.asStateFlow()
+
+  private val _aiLastWasVoice = MutableStateFlow(false)
+  val aiLastWasVoice: StateFlow<Boolean> = _aiLastWasVoice.asStateFlow()
 
   val completionLogs: StateFlow<List<CompletionLogEntity>> =
     repo.allCompletionLogs.stateIn(
@@ -148,6 +194,26 @@ class TaskFlowViewModel(application: Application) : AndroidViewModel(application
         _currentDestination.value = restored
       }
     }
+    viewModelScope.launch {
+      voiceInput.state.collect { vState ->
+        val spoken = vState.finalTranscript
+        if (!spoken.isNullOrBlank()) {
+          voiceInput.consumeFinalTranscript()
+          _aiLastWasVoice.value = true
+          if (preferences.value.aiShowTranscriptBeforeSend) {
+            _aiDraftInput.value = spoken
+          } else {
+            submitAiPrompt(spoken, isVoice = true)
+          }
+        }
+      }
+    }
+  }
+
+  override fun onCleared() {
+    super.onCleared()
+    voiceInput.destroy()
+    voiceOutput.shutdown()
   }
 
   fun navigateTo(destination: NavDestination) {
@@ -658,6 +724,235 @@ class TaskFlowViewModel(application: Application) : AndroidViewModel(application
             .thenBy { it.task.sortOrder }
             .thenByDescending { it.task.createdAtMillis }
         )
+    }
+  }
+
+  // --- Notes Operations ---
+  fun saveNote(
+    id: Long? = null,
+    title: String,
+    content: String,
+    colorHex: Long = 0xFF4F46E5,
+    isPinned: Boolean = false,
+    isFavorite: Boolean = false,
+    onSaved: () -> Unit = {},
+  ) {
+    viewModelScope.launch {
+      repo.saveNote(id, title, content, colorHex, isPinned, isFavorite)
+        .onSuccess {
+          emitFeedback(if (id == null) "Заметка создана" else "Заметка обновлена")
+          onSaved()
+        }
+        .onFailure { emitFeedback(it.message ?: "Ошибка сохранения заметки", isError = true) }
+    }
+  }
+
+  fun toggleNotePin(noteId: Long) {
+    viewModelScope.launch { repo.toggleNotePin(noteId) }
+  }
+
+  fun toggleNoteFavorite(noteId: Long) {
+    viewModelScope.launch { repo.toggleNoteFavorite(noteId) }
+  }
+
+  fun deleteNote(noteId: Long) {
+    viewModelScope.launch {
+      repo.deleteNote(noteId)
+      emitFeedback("Заметка удалена")
+    }
+  }
+
+  fun convertNoteToTask(
+    noteId: Long,
+    dueDateEpochDay: Long?,
+    priority: TaskPriority,
+    deleteSourceNote: Boolean,
+  ) {
+    viewModelScope.launch {
+      repo.convertNoteToTask(noteId, dueDateEpochDay, priority, deleteSourceNote)
+        .onSuccess { emitFeedback("Создана задача из заметки") }
+        .onFailure { emitFeedback(it.message ?: "Не удалось преобразовать заметку", isError = true) }
+    }
+  }
+
+  // --- TaskFlow AI & Voice Controls ---
+  fun updateAiDraftInput(text: String) {
+    _aiDraftInput.value = text
+    if (text.isBlank()) _aiLastWasVoice.value = false
+  }
+
+  fun hasRecordAudioPermission(): Boolean = voiceInput.hasRecordPermission()
+
+  fun startVoiceListening() {
+    if (!preferences.value.aiEnabled) {
+      emitFeedback("Голосовой помощник отключён в настройках", isError = true)
+      return
+    }
+    voiceOutput.stop()
+    voiceInput.clearError()
+    voiceInput.startListening(preferences.value.aiLanguageTag)
+  }
+
+  fun stopVoiceListening() {
+    voiceInput.stopListening()
+  }
+
+  fun cancelVoiceListening() {
+    voiceInput.cancelListening()
+  }
+
+  fun clearVoiceError() {
+    voiceInput.clearError()
+  }
+
+  fun speakAiText(text: String) {
+    val prefs = preferences.value
+    voiceOutput.refreshVoices()
+    voiceOutput.speak(
+      text = text,
+      languageTag = prefs.aiLanguageTag,
+      voiceName = prefs.aiVoiceName,
+      speechRate = prefs.aiSpeechRate,
+      volume = prefs.aiVolume,
+    )
+  }
+
+  fun testAiVoiceSample() {
+    speakAiText("Привет! Это проверка голоса помощника TaskFlow AI.")
+  }
+
+  fun stopAiSpeaking() {
+    voiceOutput.stop()
+  }
+
+  fun startNewAiConversation() {
+    voiceOutput.stop()
+    voiceInput.cancelListening()
+    _aiMessages.value = emptyList()
+    _aiDraftInput.value = ""
+    _aiLastWasVoice.value = false
+  }
+
+  fun submitAiPrompt(rawText: String = _aiDraftInput.value, isVoice: Boolean = _aiLastWasVoice.value) {
+    val prompt = rawText.trim()
+    if (prompt.isEmpty() || _aiProcessing.value) return
+    val prefs = preferences.value
+    if (!prefs.aiEnabled) {
+      emitFeedback("Включите TaskFlow AI в настройках", isError = true)
+      return
+    }
+
+    _aiDraftInput.value = ""
+    _aiLastWasVoice.value = false
+
+    val userMessage =
+      AiChatMessage(
+        role = AiTurnRole.USER,
+        text = prompt,
+        isVoiceInput = isVoice,
+      )
+    val historyBefore = _aiMessages.value
+    _aiMessages.value = historyBefore + userMessage
+    _aiProcessing.value = true
+
+    viewModelScope.launch {
+      try {
+        val today = DateTimeUtils.currentEpochDay(prefs.timezoneId)
+        val active = allTasks.value.filter { !it.task.isDeleted && !it.task.isArchived }
+        val contextSnapshot =
+          AiContextSnapshot(
+            userName = prefs.userName,
+            activeTasksCount = active.count { !it.task.isCompleted },
+            todayTasksCount = active.count { it.task.dueDateEpochDay == today && !it.task.isCompleted },
+            overdueTasksCount =
+              active.count {
+                !it.task.isCompleted &&
+                  it.task.dueDateEpochDay != null &&
+                  it.task.dueDateEpochDay < today
+              },
+            notesCount = notes.value.size,
+            listsCount = lists.value.size,
+            projectsCount = projects.value.size,
+            timezoneId = prefs.timezoneId,
+            confirmDestructiveActions = prefs.aiConfirmDestructiveActions,
+            previewSimpleCommands = prefs.aiPreviewSimpleCommands,
+          )
+
+        val reply = aiRepo.processPrompt(prompt, historyBefore, contextSnapshot)
+        val assistantMessage =
+          AiChatMessage(
+            role = AiTurnRole.ASSISTANT,
+            text = reply.replyText,
+            isPlaceholderSample = reply.isPlaceholderSample,
+            actionPreviews = reply.actionPreviews,
+            needsConfirmation = reply.needsConfirmation,
+          )
+        _aiMessages.value = _aiMessages.value + assistantMessage
+
+        repo.recordAiCommand(
+          userInput = prompt,
+          assistantReply = reply.replyText,
+          executedActionsSummary = reply.actionPreviews.joinToString("; ") { it.title },
+          isVoiceInput = isVoice,
+          isPlaceholderResponse = reply.isPlaceholderSample,
+        )
+
+        if (prefs.aiAutoSpeak) {
+          speakAiText(reply.replyText)
+        }
+      } catch (e: Exception) {
+        emitFeedback("Ошибка обработки запроса: ${e.message ?: "неизвестно"}", isError = true)
+      } finally {
+        _aiProcessing.value = false
+      }
+    }
+  }
+
+  fun resolveAiConfirmation(messageId: String, approved: Boolean) {
+    val msg = _aiMessages.value.firstOrNull { it.id == messageId } ?: return
+    if (msg.confirmationResolved || _aiProcessing.value) return
+
+    _aiMessages.value =
+      _aiMessages.value.map { item ->
+        if (item.id == messageId) {
+          item.copy(
+            confirmationResolved = true,
+            needsConfirmation = false,
+            actionPreviews =
+              item.actionPreviews.map {
+                it.copy(
+                  status = if (approved) AiActionStatus.CONFIRMED else AiActionStatus.CANCELLED
+                )
+              },
+          )
+        } else item
+      }
+
+    viewModelScope.launch {
+      _aiProcessing.value = true
+      try {
+        val reply = aiRepo.resolveConfirmation(msg, approved)
+        val followUp =
+          AiChatMessage(
+            role = AiTurnRole.ASSISTANT,
+            text = reply.replyText,
+            isPlaceholderSample = reply.isPlaceholderSample,
+            actionPreviews = reply.actionPreviews,
+          )
+        _aiMessages.value = _aiMessages.value + followUp
+        if (preferences.value.aiAutoSpeak) {
+          speakAiText(reply.replyText)
+        }
+      } finally {
+        _aiProcessing.value = false
+      }
+    }
+  }
+
+  fun clearAiCommandHistory() {
+    viewModelScope.launch {
+      repo.clearAiCommandHistory()
+      emitFeedback("История команд TaskFlow AI очищена")
     }
   }
 

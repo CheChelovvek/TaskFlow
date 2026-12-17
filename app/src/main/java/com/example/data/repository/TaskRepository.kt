@@ -5,8 +5,10 @@ import com.example.data.backup.BackupManager
 import com.example.data.backup.BackupPayload
 import com.example.data.backup.BackupValidationResult
 import com.example.data.backup.SmartFilterSerializer
+import com.example.data.db.AiCommandHistoryEntity
 import com.example.data.db.AttachmentEntity
 import com.example.data.db.CompletionLogEntity
+import com.example.data.db.NoteEntity
 import com.example.data.db.ProjectEntity
 import com.example.data.db.ReminderEntity
 import com.example.data.db.SmartListEntity
@@ -78,6 +80,8 @@ class TaskRepository(
   val allTags: Flow<List<TagEntity>> = dao.observeAllTags()
   val allCompletionLogs: Flow<List<CompletionLogEntity>> = dao.observeAllCompletionLogs()
   val allSmartLists: Flow<List<SmartListEntity>> = dao.observeAllSmartLists()
+  val allNotes: Flow<List<NoteEntity>> = dao.observeActiveNotes()
+  val aiCommandHistory: Flow<List<AiCommandHistoryEntity>> = dao.observeAiCommandHistory()
 
   @Suppress("UNCHECKED_CAST")
   val allTasksWithDetails: Flow<List<TaskWithDetails>> =
@@ -911,6 +915,7 @@ class TaskRepository(
       history = payload.history,
       completionLogs = payload.completionLogs,
       smartLists = payload.smartLists,
+      notes = payload.notes,
     )
     payload.preferences?.let { settingsRepository.replaceAllFromBackup(it) }
     val tasksMap = payload.tasks.associateBy { it.id }
@@ -919,6 +924,123 @@ class TaskRepository(
       ReminderScheduler.scheduleReminder(context, task, rem)
     }
     syncEngine.markLocalMutation(0)
+  }
+
+  // --- Notes CRUD & Conversion ---
+  suspend fun saveNote(
+    id: Long? = null,
+    title: String,
+    content: String,
+    colorHex: Long = 0xFF4F46E5,
+    isPinned: Boolean = false,
+    isFavorite: Boolean = false,
+  ): Result<Long> = runCatching {
+    val cleanContent = content.trim()
+    val cleanTitle =
+      title.trim().ifEmpty {
+        cleanContent
+          .lineSequence()
+          .firstOrNull { it.isNotBlank() }
+          ?.take(48)
+          ?.trim()
+          ?.ifEmpty { "Новая заметка" } ?: "Новая заметка"
+      }
+    require(cleanTitle.isNotEmpty() || cleanContent.isNotEmpty()) {
+      "Заметка не может быть полностью пустой"
+    }
+    val now = System.currentTimeMillis()
+    val existing = id?.let { dao.getNoteById(it) }
+    val entity =
+      existing?.copy(
+        title = cleanTitle,
+        content = cleanContent,
+        colorHex = colorHex,
+        isPinned = isPinned,
+        isFavorite = isFavorite,
+        updatedAtMillis = now,
+      )
+        ?: NoteEntity(
+          title = cleanTitle,
+          content = cleanContent,
+          colorHex = colorHex,
+          isPinned = isPinned,
+          isFavorite = isFavorite,
+          createdAtMillis = now,
+          updatedAtMillis = now,
+        )
+    val noteId = dao.insertNote(entity)
+    syncEngine.markLocalMutation(1)
+    noteId
+  }
+
+  suspend fun renameNote(noteId: Long, newTitle: String): Result<Unit> = runCatching {
+    val existing = dao.getNoteById(noteId) ?: error("Заметка не найдена")
+    val clean = newTitle.trim()
+    require(clean.isNotEmpty()) { "Название заметки не может быть пустым" }
+    dao.updateNote(existing.copy(title = clean, updatedAtMillis = System.currentTimeMillis()))
+    syncEngine.markLocalMutation(1)
+  }
+
+  suspend fun toggleNotePin(noteId: Long) {
+    val existing = dao.getNoteById(noteId) ?: return
+    dao.updateNote(existing.copy(isPinned = !existing.isPinned, updatedAtMillis = System.currentTimeMillis()))
+  }
+
+  suspend fun toggleNoteFavorite(noteId: Long) {
+    val existing = dao.getNoteById(noteId) ?: return
+    dao.updateNote(
+      existing.copy(isFavorite = !existing.isFavorite, updatedAtMillis = System.currentTimeMillis())
+    )
+  }
+
+  suspend fun deleteNote(noteId: Long) {
+    dao.deleteNotePermanently(noteId)
+    syncEngine.markLocalMutation(1)
+  }
+
+  suspend fun convertNoteToTask(
+    noteId: Long,
+    dueDateEpochDay: Long? = null,
+    priority: TaskPriority = TaskPriority.NORMAL,
+    deleteSourceNote: Boolean = false,
+  ): Result<Long> = runCatching {
+    val note = dao.getNoteById(noteId) ?: error("Заметка не найдена")
+    val taskId =
+      saveTask(
+        TaskSaveRequest(
+          title = note.title,
+          description = note.content,
+          dueDateEpochDay = dueDateEpochDay,
+          priority = priority,
+        )
+      ).getOrThrow()
+    if (deleteSourceNote) {
+      dao.deleteNotePermanently(noteId)
+    }
+    taskId
+  }
+
+  // --- AI Command History ---
+  suspend fun recordAiCommand(
+    userInput: String,
+    assistantReply: String,
+    executedActionsSummary: String = "",
+    isVoiceInput: Boolean = false,
+    isPlaceholderResponse: Boolean = false,
+  ) {
+    dao.insertAiCommandHistory(
+      AiCommandHistoryEntity(
+        userInput = userInput.trim(),
+        assistantReply = assistantReply.trim(),
+        executedActionsSummary = executedActionsSummary,
+        isVoiceInput = isVoiceInput,
+        isPlaceholderResponse = isPlaceholderResponse,
+      )
+    )
+  }
+
+  suspend fun clearAiCommandHistory() {
+    dao.clearAllAiCommandHistory()
   }
 
   // --- Explicit Demo Mode (isolated via isDemo = true) ---
@@ -1018,6 +1140,16 @@ class TaskRepository(
       )
     )
 
+    dao.insertNote(
+      NoteEntity(
+        title = "Идеи по развитию TaskFlow",
+        content = "Добавить шаблоны повторяющихся отчётов и быстрый обзор планов на неделю.",
+        colorHex = 0xFF0EA5E9,
+        isPinned = true,
+        isDemo = true,
+      )
+    )
+
     // Historical demo completion logs for realistic demo charts when Demo Mode is explicitly active
     for (daysAgo in 0..6) {
       val count = listOf(3, 2, 4, 1, 5, 2, 3)[daysAgo]
@@ -1045,5 +1177,6 @@ class TaskRepository(
     dao.deleteDemoProjects()
     dao.deleteDemoTags()
     dao.deleteDemoCompletionLogs()
+    dao.deleteDemoNotes()
   }
 }

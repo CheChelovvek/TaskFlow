@@ -45,6 +45,12 @@ interface TaskFlowDao {
   @Query("SELECT * FROM smart_lists ORDER BY createdAtMillis DESC")
   fun observeAllSmartLists(): Flow<List<SmartListEntity>>
 
+  @Query("SELECT * FROM notes WHERE isDeleted = 0 ORDER BY isPinned DESC, updatedAtMillis DESC")
+  fun observeActiveNotes(): Flow<List<NoteEntity>>
+
+  @Query("SELECT * FROM ai_command_history ORDER BY timestampMillis DESC LIMIT 100")
+  fun observeAiCommandHistory(): Flow<List<AiCommandHistoryEntity>>
+
   // --- One-shot snapshot reads (Backup / Boot / Sync) ---
   @Query("SELECT * FROM tasks")
   suspend fun getAllTasksOnce(): List<TaskEntity>
@@ -96,6 +102,15 @@ interface TaskFlowDao {
 
   @Query("SELECT * FROM smart_lists")
   suspend fun getAllSmartListsOnce(): List<SmartListEntity>
+
+  @Query("SELECT * FROM notes")
+  suspend fun getAllNotesOnce(): List<NoteEntity>
+
+  @Query("SELECT * FROM notes WHERE id = :id LIMIT 1")
+  suspend fun getNoteById(id: Long): NoteEntity?
+
+  @Query("SELECT * FROM ai_command_history ORDER BY timestampMillis DESC")
+  suspend fun getAllAiCommandHistoryOnce(): List<AiCommandHistoryEntity>
 
   // --- Mutations ---
   @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -185,6 +200,22 @@ interface TaskFlowDao {
   @Query("DELETE FROM smart_lists WHERE id = :id")
   suspend fun deleteSmartList(id: Long)
 
+  // --- Notes & AI Command History ---
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertNote(note: NoteEntity): Long
+
+  @Update
+  suspend fun updateNote(note: NoteEntity)
+
+  @Query("DELETE FROM notes WHERE id = :id")
+  suspend fun deleteNotePermanently(id: Long)
+
+  @Insert
+  suspend fun insertAiCommandHistory(entry: AiCommandHistoryEntity): Long
+
+  @Query("DELETE FROM ai_command_history")
+  suspend fun clearAllAiCommandHistory()
+
   // --- Demo mode cleanup ---
   @Query("DELETE FROM tasks WHERE isDemo = 1")
   suspend fun deleteDemoTasks()
@@ -200,6 +231,9 @@ interface TaskFlowDao {
 
   @Query("DELETE FROM completion_logs WHERE isDemo = 1")
   suspend fun deleteDemoCompletionLogs()
+
+  @Query("DELETE FROM notes WHERE isDemo = 1")
+  suspend fun deleteDemoNotes()
 
   // --- Full Restore Transaction ---
   @Query("DELETE FROM task_tag_cross_ref")
@@ -235,6 +269,9 @@ interface TaskFlowDao {
   @Query("DELETE FROM task_lists")
   suspend fun clearAllLists()
 
+  @Query("DELETE FROM notes")
+  suspend fun clearAllNotes()
+
   @Transaction
   suspend fun replaceEntireDatabase(
     lists: List<TaskListEntity>,
@@ -248,6 +285,7 @@ interface TaskFlowDao {
     history: List<TaskHistoryEntity>,
     completionLogs: List<CompletionLogEntity>,
     smartLists: List<SmartListEntity>,
+    notes: List<NoteEntity> = emptyList(),
   ) {
     clearAllTaskTags()
     clearAllSubtasks()
@@ -260,6 +298,7 @@ interface TaskFlowDao {
     clearAllTags()
     clearAllProjects()
     clearAllLists()
+    clearAllNotes()
 
     lists.forEach { insertList(it) }
     projects.forEach { insertProject(it) }
@@ -272,5 +311,6 @@ interface TaskFlowDao {
     history.forEach { insertHistory(it) }
     completionLogs.forEach { insertCompletionLog(it) }
     smartLists.forEach { insertSmartList(it) }
+    notes.forEach { insertNote(it) }
   }
 }

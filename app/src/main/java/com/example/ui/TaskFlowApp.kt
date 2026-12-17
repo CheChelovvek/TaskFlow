@@ -27,10 +27,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuOpen
+import androidx.compose.material.icons.automirrored.rounded.StickyNote2
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.ListAlt
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -85,12 +88,14 @@ import com.example.model.TaskWithDetails
 import com.example.ui.components.BulkSelectionBar
 import com.example.ui.components.TaskEditorSheet
 import com.example.ui.components.TaskHistoryDialog
+import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.ArchiveScreen
 import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.CompletedHistoryScreen
 import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ListsScreen
+import com.example.ui.screens.NotesScreen
 import com.example.ui.screens.ProjectsScreen
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
@@ -108,9 +113,11 @@ private data class NavItemMeta(
 
 private val AllNavMeta = listOf(
   NavItemMeta(NavDestination.HOME, Icons.Rounded.Home),
+  NavItemMeta(NavDestination.AI_ASSISTANT, Icons.Rounded.AutoAwesome),
   NavItemMeta(NavDestination.TODAY, Icons.Rounded.Today),
   NavItemMeta(NavDestination.UPCOMING, Icons.Rounded.Upcoming),
   NavItemMeta(NavDestination.CALENDAR, Icons.Rounded.CalendarMonth),
+  NavItemMeta(NavDestination.NOTES, Icons.AutoMirrored.Rounded.StickyNote2),
   NavItemMeta(NavDestination.PROJECTS, Icons.Rounded.Folder),
   NavItemMeta(NavDestination.LISTS, Icons.Rounded.ListAlt),
   NavItemMeta(NavDestination.FAVORITES, Icons.Rounded.Favorite),
@@ -136,6 +143,14 @@ fun TaskFlowApp(
   val projects by viewModel.projects.collectAsStateWithLifecycle()
   val tags by viewModel.tags.collectAsStateWithLifecycle()
   val smartLists by viewModel.smartLists.collectAsStateWithLifecycle()
+  val notes by viewModel.notes.collectAsStateWithLifecycle()
+  val aiCommandHistory by viewModel.aiCommandHistory.collectAsStateWithLifecycle()
+  val aiMessages by viewModel.aiMessages.collectAsStateWithLifecycle()
+  val aiProcessing by viewModel.aiProcessing.collectAsStateWithLifecycle()
+  val aiDraftInput by viewModel.aiDraftInput.collectAsStateWithLifecycle()
+  val voiceInputState by viewModel.voiceInputState.collectAsStateWithLifecycle()
+  val isAiSpeaking by viewModel.isAiSpeaking.collectAsStateWithLifecycle()
+  val availableVoices by viewModel.availableVoices.collectAsStateWithLifecycle()
   val completionLogs by viewModel.completionLogs.collectAsStateWithLifecycle()
   val syncState by viewModel.syncState.collectAsStateWithLifecycle()
 
@@ -209,7 +224,14 @@ fun TaskFlowApp(
       val isWideScreen = maxWidth >= 680.dp
 
       val fabVisible =
-        currentDest !in setOf(NavDestination.SETTINGS, NavDestination.STATS, NavDestination.TRASH, NavDestination.ARCHIVE)
+        currentDest !in setOf(
+          NavDestination.SETTINGS,
+          NavDestination.STATS,
+          NavDestination.TRASH,
+          NavDestination.ARCHIVE,
+          NavDestination.AI_ASSISTANT,
+          NavDestination.NOTES,
+        )
 
       Row(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (isWideScreen) {
@@ -260,6 +282,21 @@ fun TaskFlowApp(
                     modifier = Modifier.testTag("top_undo_btn"),
                   ) {
                     Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Отменить действие")
+                  }
+                }
+                if (prefs.aiEnabled) {
+                  IconButton(
+                    onClick = { viewModel.navigateTo(NavDestination.AI_ASSISTANT) },
+                    modifier = Modifier.testTag("top_ai_btn"),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.Mic,
+                      contentDescription = "Открыть TaskFlow AI",
+                      tint =
+                        if (currentDest == NavDestination.AI_ASSISTANT)
+                          MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface,
+                    )
                   }
                 }
                 IconButton(
@@ -394,6 +431,7 @@ fun TaskFlowApp(
                       onDelete = viewModel::moveToTrash,
                       onShowHistory = { historyDialogTask = it },
                       onUpdatePrefs = viewModel::updatePreferences,
+                      onOpenAiAssistant = { viewModel.navigateTo(NavDestination.AI_ASSISTANT) },
                     )
 
                   NavDestination.TODAY, NavDestination.UPCOMING ->
@@ -587,11 +625,49 @@ fun TaskFlowApp(
                       projects = projects,
                     )
 
+                  NavDestination.NOTES ->
+                    NotesScreen(
+                      prefs = prefs,
+                      notes = notes,
+                      onSaveNote = viewModel::saveNote,
+                      onTogglePin = viewModel::toggleNotePin,
+                      onToggleFavorite = viewModel::toggleNoteFavorite,
+                      onDeleteNote = viewModel::deleteNote,
+                      onConvertNoteToTask = viewModel::convertNoteToTask,
+                    )
+
+                  NavDestination.AI_ASSISTANT ->
+                    AiAssistantScreen(
+                      prefs = prefs,
+                      messages = aiMessages,
+                      isProcessing = aiProcessing,
+                      draftInput = aiDraftInput,
+                      voiceState = voiceInputState,
+                      isSpeaking = isAiSpeaking,
+                      isFirebaseConnected = viewModel.isAiFirebaseConnected,
+                      statusNotice = viewModel.aiStatusNotice,
+                      hasRecordPermission = viewModel::hasRecordAudioPermission,
+                      onDraftChange = viewModel::updateAiDraftInput,
+                      onSubmitPrompt = { text -> viewModel.submitAiPrompt(text) },
+                      onStartListening = viewModel::startVoiceListening,
+                      onStopListening = viewModel::stopVoiceListening,
+                      onClearVoiceError = viewModel::clearVoiceError,
+                      onSpeakText = viewModel::speakAiText,
+                      onStopSpeaking = viewModel::stopAiSpeaking,
+                      onNewConversation = viewModel::startNewAiConversation,
+                      onResolveConfirmation = viewModel::resolveAiConfirmation,
+                      onOpenAiSettings = { viewModel.navigateTo(NavDestination.SETTINGS) },
+                    )
+
                   NavDestination.SETTINGS ->
                     SettingsScreen(
                       prefs = prefs,
                       syncState = syncState,
                       backupPreview = backupPreview,
+                      availableVoices = availableVoices,
+                      aiCommandHistory = aiCommandHistory,
+                      isAiFirebaseConnected = viewModel.isAiFirebaseConnected,
+                      aiStatusNotice = viewModel.aiStatusNotice,
                       onUpdatePrefs = viewModel::updatePreferences,
                       onResetDefaults = viewModel::resetSettingsToDefaults,
                       onExportBackup = { uri -> viewModel.exportBackupToUri(context, uri) },
@@ -600,6 +676,8 @@ fun TaskFlowApp(
                       onDismissBackupPreview = viewModel::dismissBackupPreview,
                       onToggleDemoMode = viewModel::toggleDemoMode,
                       onRequestCloudSync = viewModel::requestCloudSync,
+                      onTestAiVoice = viewModel::testAiVoiceSample,
+                      onClearAiHistory = viewModel::clearAiCommandHistory,
                     )
                 }
               }

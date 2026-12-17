@@ -12,9 +12,13 @@
     <string name="nav_archive">Архив</string>
     <string name="nav_trash">Корзина</string>
     <string name="nav_stats">Статистика</string>
+    <string name="nav_notes">Заметки</string>
+    <string name="nav_ai_assistant">TaskFlow AI</string>
     <string name="nav_settings">Настройки</string>
     <string name="nav_more">Ещё</string>
     <string name="action_add_task">Новая задача</string>
+    <string name="action_add_note">Новая заметка</string>
+    <string name="action_open_ai">Открыть TaskFlow AI</string>
     <string name="action_quick_add_hint">Быстро добавить задачу...</string>
     <string name="action_undo">Отменить</string>
     <string name="notification_channel_reminders_name">Напоминания о задачах</string>

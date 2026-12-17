@@ -5,6 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,8 +24,10 @@ import kotlinx.coroutines.launch
     TaskHistoryEntity::class,
     CompletionLogEntity::class,
     SmartListEntity::class,
+    NoteEntity::class,
+    AiCommandHistoryEntity::class,
   ],
-  version = 1,
+  version = 2,
   exportSchema = false,
 )
 @TypeConverters(TaskFlowTypeConverters::class)
@@ -33,6 +36,47 @@ abstract class TaskFlowDatabase : RoomDatabase() {
 
   companion object {
     @Volatile private var INSTANCE: TaskFlowDatabase? = null
+
+    val MIGRATION_1_2 =
+      object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `notes` (
+              `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+              `syncId` TEXT NOT NULL,
+              `title` TEXT NOT NULL,
+              `content` TEXT NOT NULL,
+              `colorHex` INTEGER NOT NULL,
+              `isPinned` INTEGER NOT NULL,
+              `isFavorite` INTEGER NOT NULL,
+              `isDeleted` INTEGER NOT NULL,
+              `isDemo` INTEGER NOT NULL,
+              `createdAtMillis` INTEGER NOT NULL,
+              `updatedAtMillis` INTEGER NOT NULL
+            )
+            """.trimIndent()
+          )
+          db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_isDeleted` ON `notes` (`isDeleted`)")
+          db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_isPinned` ON `notes` (`isPinned`)")
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `ai_command_history` (
+              `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+              `userInput` TEXT NOT NULL,
+              `assistantReply` TEXT NOT NULL,
+              `executedActionsSummary` TEXT NOT NULL,
+              `isVoiceInput` INTEGER NOT NULL,
+              `isPlaceholderResponse` INTEGER NOT NULL,
+              `timestampMillis` INTEGER NOT NULL
+            )
+            """.trimIndent()
+          )
+          db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_ai_command_history_timestampMillis` ON `ai_command_history` (`timestampMillis`)"
+          )
+        }
+      }
 
     fun getInstance(context: Context): TaskFlowDatabase {
       return INSTANCE
@@ -43,6 +87,7 @@ abstract class TaskFlowDatabase : RoomDatabase() {
                 TaskFlowDatabase::class.java,
                 "taskflow_db",
               )
+              .addMigrations(MIGRATION_1_2)
               .addCallback(
                 object : Callback() {
                   override fun onCreate(db: SupportSQLiteDatabase) {

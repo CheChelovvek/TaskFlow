@@ -1,6 +1,8 @@
 package com.example
 
 import android.app.Application
+import com.example.ai.PlaceholderTaskAiRepository
+import com.example.ai.TaskAiRepository
 import com.example.data.db.TaskFlowDatabase
 import com.example.data.preferences.SettingsRepository
 import com.example.data.repository.TaskRepository
@@ -20,6 +22,7 @@ class TaskFlowApplication : Application() {
       syncEngine = syncEngine,
     )
   }
+  val taskAiRepository: TaskAiRepository by lazy { PlaceholderTaskAiRepository() }
 
   override fun onCreate() {
     super.onCreate()

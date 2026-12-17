@@ -103,6 +103,8 @@ enum class NavDestination(val route: String, val label: String) {
   ARCHIVE("archive", "Архив"),
   TRASH("trash", "Корзина"),
   STATS("stats", "Статистика"),
+  NOTES("notes", "Заметки"),
+  AI_ASSISTANT("ai_assistant", "TaskFlow AI"),
   SETTINGS("settings", "Настройки"),
   SEARCH("search", "Поиск"),
 }
@@ -140,6 +142,16 @@ data class AppPreferences(
   val lastSelectedRoute: String = NavDestination.HOME.route,
   val sidebarExpanded: Boolean = true,
   val demoModeActive: Boolean = false,
+  // TaskFlow AI preferences
+  val aiEnabled: Boolean = true,
+  val aiLanguageTag: String = "ru-RU",
+  val aiVoiceName: String = "",
+  val aiSpeechRate: Float = 1.0f,
+  val aiVolume: Float = 1.0f,
+  val aiAutoSpeak: Boolean = true,
+  val aiShowTranscriptBeforeSend: Boolean = true,
+  val aiPreviewSimpleCommands: Boolean = false,
+  val aiConfirmDestructiveActions: Boolean = true,
 ) {
   val effectivePrimaryHex: Long
     get() =

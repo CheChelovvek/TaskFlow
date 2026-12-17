@@ -3,9 +3,13 @@ package com.example
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.ai.AiContextSnapshot
+import com.example.ai.PlaceholderTaskAiRepository
 import com.example.data.backup.BackupManager
 import com.example.data.backup.BackupValidationResult
 import com.example.data.backup.SmartFilterSerializer
+import com.example.data.db.AiCommandHistoryEntity
+import com.example.data.db.NoteEntity
 import com.example.data.db.SubtaskEntity
 import com.example.data.db.TaskEntity
 import com.example.data.db.TaskFlowDatabase
@@ -19,6 +23,7 @@ import com.example.util.DateTimeUtils
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -44,7 +49,7 @@ class TaskFlowCoreTest {
   }
 
   @Test
-  fun backupExportAndValidationRoundTrip() = runTest {
+  fun backupExportAndValidationRoundTripWithNotesAndAiPrefs() = runTest {
     val dao = db.dao()
     val listId = dao.insertList(TaskListEntity(name = "Работа", iconKey = "work"))
     val taskId =
@@ -57,15 +62,66 @@ class TaskFlowCoreTest {
         )
       )
     dao.insertSubtask(SubtaskEntity(taskId = taskId, title = "Подзадача 1"))
+    dao.insertNote(NoteEntity(title = "Идея", content = "Отдельная заметка", isPinned = true))
 
-    val json = BackupManager.exportToJson(dao, AppPreferences(userName = "Тест"))
+    val json =
+      BackupManager.exportToJson(
+        dao,
+        AppPreferences(userName = "Тест", aiSpeechRate = 1.2f, aiAutoSpeak = false),
+      )
     val parsed = BackupManager.validateAndParse(json)
 
     assertTrue(parsed is BackupValidationResult.Valid)
     val valid = parsed as BackupValidationResult.Valid
     assertEquals(1, valid.preview.tasksCount)
+    assertEquals(1, valid.preview.notesCount)
     assertEquals(1, valid.preview.listsCount)
     assertEquals("Тест", valid.preview.payload.preferences?.userName)
+    assertEquals(false, valid.preview.payload.preferences?.aiAutoSpeak)
+    assertEquals("Идея", valid.preview.payload.notes.first().title)
+  }
+
+  @Test
+  fun aiCommandHistoryInsertsAndClears() = runTest {
+    val dao = db.dao()
+    dao.insertAiCommandHistory(
+      AiCommandHistoryEntity(
+        userInput = "Что на сегодня?",
+        assistantReply = "[Демо-пример • Требуется Firebase] Пример ответа",
+        isVoiceInput = true,
+        isPlaceholderResponse = true,
+      )
+    )
+    assertEquals(1, dao.getAllAiCommandHistoryOnce().size)
+    dao.clearAllAiCommandHistory()
+    assertEquals(0, dao.getAllAiCommandHistoryOnce().size)
+  }
+
+  @Test
+  fun placeholderAiRepositoryLabelsSamplesAndRespectsConfirmationSetting() = runTest {
+    val repo = PlaceholderTaskAiRepository()
+    assertFalse(repo.isFirebaseConnected)
+    val reply =
+      repo.processPrompt(
+        prompt = "Удали все выполненные задачи",
+        history = emptyList(),
+        context =
+          AiContextSnapshot(
+            userName = "Алексей",
+            activeTasksCount = 3,
+            todayTasksCount = 1,
+            overdueTasksCount = 0,
+            notesCount = 2,
+            listsCount = 4,
+            projectsCount = 1,
+            timezoneId = "Europe/Moscow",
+            confirmDestructiveActions = true,
+            previewSimpleCommands = false,
+          ),
+      )
+    assertTrue(reply.isPlaceholderSample)
+    assertTrue(reply.needsConfirmation)
+    assertTrue(reply.replyText.contains("Требуется Firebase"))
   }
 
   @Test

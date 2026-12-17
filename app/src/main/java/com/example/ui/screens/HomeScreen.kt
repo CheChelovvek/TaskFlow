@@ -26,7 +26,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -89,6 +91,7 @@ fun HomeScreen(
   onDelete: (Long) -> Unit,
   onShowHistory: (TaskWithDetails) -> Unit,
   onUpdatePrefs: ((AppPreferences) -> AppPreferences) -> Unit,
+  onOpenAiAssistant: () -> Unit = {},
 ) {
   val style = LocalTaskFlowStyle.current
   val today = DateTimeUtils.currentEpochDay(prefs.timezoneId)
@@ -183,6 +186,70 @@ fun HomeScreen(
             imageVector = Icons.Rounded.DashboardCustomize,
             contentDescription = "Настроить виджеты главной",
           )
+        }
+      }
+    }
+
+    if (prefs.aiEnabled) {
+      item(key = "home_ai_entry_banner") {
+        Surface(
+          onClick = onOpenAiAssistant,
+          shape = RoundedCornerShape(style.largeCorner),
+          color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+          modifier = Modifier.fillMaxWidth().testTag("home_ai_entry_btn"),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Box(
+              modifier =
+                Modifier.size(40.dp)
+                  .clip(RoundedCornerShape(12.dp))
+                  .background(
+                    Brush.linearGradient(
+                      listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
+                    )
+                  ),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Mic,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+              )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                Text(
+                  text = "TaskFlow AI",
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                )
+                Icon(
+                  imageVector = Icons.Rounded.AutoAwesome,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.size(15.dp),
+                )
+              }
+              Text(
+                text = "Голосовой и текстовый помощник для задач и заметок",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Text(
+              text = "Открыть",
+              style = MaterialTheme.typography.labelLarge,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
         }
       }
     }

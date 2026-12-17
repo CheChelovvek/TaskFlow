@@ -25,9 +25,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -60,7 +64,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.example.ai.VoiceOption
 import com.example.data.backup.BackupPreview
+import com.example.data.db.AiCommandHistoryEntity
 import com.example.data.sync.SyncState
 import com.example.model.AppFontFamily
 import com.example.model.AppPreferences
@@ -86,6 +94,10 @@ fun SettingsScreen(
   prefs: AppPreferences,
   syncState: SyncState,
   backupPreview: BackupPreview?,
+  availableVoices: List<VoiceOption> = emptyList(),
+  aiCommandHistory: List<AiCommandHistoryEntity> = emptyList(),
+  isAiFirebaseConnected: Boolean = false,
+  aiStatusNotice: String = "",
   onUpdatePrefs: ((AppPreferences) -> AppPreferences) -> Unit,
   onResetDefaults: () -> Unit,
   onExportBackup: (android.net.Uri) -> Unit,
@@ -94,11 +106,14 @@ fun SettingsScreen(
   onDismissBackupPreview: () -> Unit,
   onToggleDemoMode: (Boolean) -> Unit,
   onRequestCloudSync: () -> Unit,
+  onTestAiVoice: () -> Unit = {},
+  onClearAiHistory: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val style = LocalTaskFlowStyle.current
   var showResetConfirm by remember { mutableStateOf(false) }
   var showHomeCustomize by remember { mutableStateOf(false) }
+  var showAiHistoryDialog by remember { mutableStateOf(false) }
   var hasNotifPermission by remember {
     mutableStateOf(ReminderScheduler.hasNotificationPermission(context))
   }
@@ -460,6 +475,148 @@ fun SettingsScreen(
       }
     }
 
+    // 3.5. TaskFlow AI Voice & Behavior Settings
+    item {
+      SettingsCard(title = "TaskFlow AI и голос", icon = Icons.Rounded.AutoAwesome) {
+        if (!isAiFirebaseConnected && aiStatusNotice.isNotBlank()) {
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(10.dp),
+              verticalAlignment = Alignment.Top,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                Icons.Rounded.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(18.dp),
+              )
+              Text(
+                text = aiStatusNotice,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+              )
+            }
+          }
+        }
+
+        SettingsSwitchRow(
+          label = "Включить голосового помощника TaskFlow AI",
+          checked = prefs.aiEnabled,
+          onCheckedChange = { v -> onUpdatePrefs { it.copy(aiEnabled = v) } },
+        )
+
+        Text("Язык распознавания и речи", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          listOf("ru-RU" to "Русский", "en-US" to "English").forEach { (tag, label) ->
+            FilterChip(
+              selected = prefs.aiLanguageTag == tag,
+              onClick = { onUpdatePrefs { it.copy(aiLanguageTag = tag) } },
+              label = { Text(label) },
+            )
+          }
+        }
+
+        Text("Голос озвучивания", style = MaterialTheme.typography.labelLarge)
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          FilterChip(
+            selected = prefs.aiVoiceName.isBlank(),
+            onClick = { onUpdatePrefs { it.copy(aiVoiceName = "") } },
+            label = { Text("Системный по умолчанию") },
+          )
+          availableVoices.forEach { voice ->
+            FilterChip(
+              selected = prefs.aiVoiceName == voice.id,
+              onClick = { onUpdatePrefs { it.copy(aiVoiceName = voice.id) } },
+              label = { Text(voice.displayName) },
+            )
+          }
+        }
+
+        Text(
+          text = "Скорость речи: ${"%.2f".format(prefs.aiSpeechRate)}x",
+          style = MaterialTheme.typography.labelLarge,
+        )
+        Slider(
+          value = prefs.aiSpeechRate,
+          onValueChange = { rate -> onUpdatePrefs { it.copy(aiSpeechRate = rate) } },
+          valueRange = 0.7f..1.5f,
+          steps = 7,
+        )
+
+        Text(
+          text = "Громкость ответа: ${(prefs.aiVolume * 100).toInt()}%",
+          style = MaterialTheme.typography.labelLarge,
+        )
+        Slider(
+          value = prefs.aiVolume,
+          onValueChange = { vol -> onUpdatePrefs { it.copy(aiVolume = vol) } },
+          valueRange = 0.2f..1.0f,
+          steps = 7,
+        )
+
+        OutlinedButton(
+          onClick = onTestAiVoice,
+          modifier = Modifier.fillMaxWidth().testTag("ai_test_voice_btn"),
+        ) {
+          Icon(
+            Icons.AutoMirrored.Rounded.VolumeUp,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+          )
+          Text("  Проверить звучание голоса")
+        }
+
+        SettingsSwitchRow(
+          label = "Автоматически озвучивать ответы",
+          checked = prefs.aiAutoSpeak,
+          onCheckedChange = { v -> onUpdatePrefs { it.copy(aiAutoSpeak = v) } },
+        )
+        SettingsSwitchRow(
+          label = "Показывать и редактировать текст речи перед отправкой",
+          checked = prefs.aiShowTranscriptBeforeSend,
+          onCheckedChange = { v -> onUpdatePrefs { it.copy(aiShowTranscriptBeforeSend = v) } },
+        )
+        SettingsSwitchRow(
+          label = "Запрашивать предпросмотр для обычных команд",
+          checked = prefs.aiPreviewSimpleCommands,
+          onCheckedChange = { v -> onUpdatePrefs { it.copy(aiPreviewSimpleCommands = v) } },
+        )
+        SettingsSwitchRow(
+          label = "Подтверждать удаление и массовые изменения",
+          checked = prefs.aiConfirmDestructiveActions,
+          onCheckedChange = { v -> onUpdatePrefs { it.copy(aiConfirmDestructiveActions = v) } },
+        )
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          OutlinedButton(
+            onClick = { showAiHistoryDialog = true },
+            modifier = Modifier.weight(1f).testTag("ai_view_history_btn"),
+          ) {
+            Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(" История (${aiCommandHistory.size})")
+          }
+          OutlinedButton(
+            onClick = onClearAiHistory,
+            enabled = aiCommandHistory.isNotEmpty(),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            modifier = Modifier.testTag("ai_clear_history_btn"),
+          ) {
+            Text("Очистить")
+          }
+        }
+      }
+    }
+
     // 4. Backup, Sync Readiness & Demo Mode
     item {
       SettingsCard(title = "Данные, резервные копии и синхронизация", icon = Icons.Rounded.Backup) {
@@ -615,7 +772,7 @@ fun SettingsScreen(
             style = MaterialTheme.typography.bodyMedium,
           )
           Text(
-            "• Задач: ${preview.tasksCount}\n• Списков: ${preview.listsCount}\n• Проектов: ${preview.projectsCount}\n• Тегов: ${preview.tagsCount}\n• Умных списков: ${preview.smartListsCount}",
+            "• Задач: ${preview.tasksCount}\n• Заметок: ${preview.notesCount}\n• Списков: ${preview.listsCount}\n• Проектов: ${preview.projectsCount}\n• Тегов: ${preview.tagsCount}\n• Умных списков: ${preview.smartListsCount}",
             style = MaterialTheme.typography.bodySmall,
           )
           Text(
@@ -645,6 +802,72 @@ fun SettingsScreen(
       },
       dismissButton = {
         TextButton(onClick = onDismissBackupPreview) { Text("Отмена") }
+      },
+    )
+  }
+
+  if (showAiHistoryDialog) {
+    AlertDialog(
+      onDismissRequest = { showAiHistoryDialog = false },
+      icon = { Icon(Icons.Rounded.History, contentDescription = null) },
+      title = { Text("История команд TaskFlow AI") },
+      text = {
+        if (aiCommandHistory.isEmpty()) {
+          Text("История обращений к помощнику пока пуста.", style = MaterialTheme.typography.bodySmall)
+        } else {
+          Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            aiCommandHistory.take(25).forEach { entry ->
+              Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+              ) {
+                Column(
+                  modifier = Modifier.fillMaxWidth().padding(10.dp),
+                  verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  Text(
+                    text =
+                      (if (entry.isVoiceInput) "🎤 " else "💬 ") + entry.userInput,
+                    style = MaterialTheme.typography.labelLarge,
+                  )
+                  Text(
+                    text = entry.assistantReply,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                  )
+                  Text(
+                    text =
+                      DateTimeUtils.formatTimestamp(
+                        entry.timestampMillis,
+                        prefs.dateFormat,
+                        prefs.timeFormat,
+                        prefs.timezoneId,
+                      ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+            }
+          }
+        }
+      },
+      confirmButton = {
+        Button(onClick = { showAiHistoryDialog = false }) { Text("Закрыть") }
+      },
+      dismissButton = {
+        if (aiCommandHistory.isNotEmpty()) {
+          TextButton(
+            onClick = {
+              onClearAiHistory()
+              showAiHistoryDialog = false
+            }
+          ) { Text("Очистить") }
+        }
       },
     )
   }

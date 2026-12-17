@@ -237,3 +237,29 @@ data class SmartListEntity(
   val filterJson: String,
   val createdAtMillis: Long = System.currentTimeMillis(),
 )
+
+@Entity(tableName = "notes", indices = [Index("isDeleted"), Index("isPinned")])
+data class NoteEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  val syncId: String = UUID.randomUUID().toString(),
+  val title: String,
+  val content: String,
+  val colorHex: Long = 0xFF4F46E5,
+  val isPinned: Boolean = false,
+  val isFavorite: Boolean = false,
+  val isDeleted: Boolean = false,
+  val isDemo: Boolean = false,
+  val createdAtMillis: Long = System.currentTimeMillis(),
+  val updatedAtMillis: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "ai_command_history", indices = [Index("timestampMillis")])
+data class AiCommandHistoryEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  val userInput: String,
+  val assistantReply: String,
+  val executedActionsSummary: String = "",
+  val isVoiceInput: Boolean = false,
+  val isPlaceholderResponse: Boolean = false,
+  val timestampMillis: Long = System.currentTimeMillis(),
+)

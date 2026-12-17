@@ -67,6 +67,15 @@ class SettingsRepository(private val context: Context) {
     val LAST_SELECTED_ROUTE = stringPreferencesKey("last_selected_route")
     val SIDEBAR_EXPANDED = booleanPreferencesKey("sidebar_expanded")
     val DEMO_MODE_ACTIVE = booleanPreferencesKey("demo_mode_active")
+    val AI_ENABLED = booleanPreferencesKey("ai_enabled")
+    val AI_LANGUAGE_TAG = stringPreferencesKey("ai_language_tag")
+    val AI_VOICE_NAME = stringPreferencesKey("ai_voice_name")
+    val AI_SPEECH_RATE = floatPreferencesKey("ai_speech_rate")
+    val AI_VOLUME = floatPreferencesKey("ai_volume")
+    val AI_AUTO_SPEAK = booleanPreferencesKey("ai_auto_speak")
+    val AI_SHOW_TRANSCRIPT = booleanPreferencesKey("ai_show_transcript_before_send")
+    val AI_PREVIEW_SIMPLE = booleanPreferencesKey("ai_preview_simple_commands")
+    val AI_CONFIRM_DESTRUCTIVE = booleanPreferencesKey("ai_confirm_destructive_actions")
   }
 
   val preferencesFlow: Flow<AppPreferences> =
@@ -136,6 +145,15 @@ class SettingsRepository(private val context: Context) {
           lastSelectedRoute = prefs[Keys.LAST_SELECTED_ROUTE] ?: NavDestination.HOME.route,
           sidebarExpanded = prefs[Keys.SIDEBAR_EXPANDED] ?: true,
           demoModeActive = prefs[Keys.DEMO_MODE_ACTIVE] ?: false,
+          aiEnabled = prefs[Keys.AI_ENABLED] ?: true,
+          aiLanguageTag = prefs[Keys.AI_LANGUAGE_TAG] ?: "ru-RU",
+          aiVoiceName = prefs[Keys.AI_VOICE_NAME] ?: "",
+          aiSpeechRate = (prefs[Keys.AI_SPEECH_RATE] ?: 1.0f).coerceIn(0.6f, 1.6f),
+          aiVolume = (prefs[Keys.AI_VOLUME] ?: 1.0f).coerceIn(0.1f, 1.0f),
+          aiAutoSpeak = prefs[Keys.AI_AUTO_SPEAK] ?: true,
+          aiShowTranscriptBeforeSend = prefs[Keys.AI_SHOW_TRANSCRIPT] ?: true,
+          aiPreviewSimpleCommands = prefs[Keys.AI_PREVIEW_SIMPLE] ?: false,
+          aiConfirmDestructiveActions = prefs[Keys.AI_CONFIRM_DESTRUCTIVE] ?: true,
         )
       }
 
@@ -220,6 +238,15 @@ class SettingsRepository(private val context: Context) {
       lastSelectedRoute = prefs[Keys.LAST_SELECTED_ROUTE] ?: NavDestination.HOME.route,
       sidebarExpanded = prefs[Keys.SIDEBAR_EXPANDED] ?: true,
       demoModeActive = prefs[Keys.DEMO_MODE_ACTIVE] ?: false,
+      aiEnabled = prefs[Keys.AI_ENABLED] ?: true,
+      aiLanguageTag = prefs[Keys.AI_LANGUAGE_TAG] ?: "ru-RU",
+      aiVoiceName = prefs[Keys.AI_VOICE_NAME] ?: "",
+      aiSpeechRate = (prefs[Keys.AI_SPEECH_RATE] ?: 1.0f).coerceIn(0.6f, 1.6f),
+      aiVolume = (prefs[Keys.AI_VOLUME] ?: 1.0f).coerceIn(0.1f, 1.0f),
+      aiAutoSpeak = prefs[Keys.AI_AUTO_SPEAK] ?: true,
+      aiShowTranscriptBeforeSend = prefs[Keys.AI_SHOW_TRANSCRIPT] ?: true,
+      aiPreviewSimpleCommands = prefs[Keys.AI_PREVIEW_SIMPLE] ?: false,
+      aiConfirmDestructiveActions = prefs[Keys.AI_CONFIRM_DESTRUCTIVE] ?: true,
     )
   }
 
@@ -259,6 +286,15 @@ class SettingsRepository(private val context: Context) {
     prefs[Keys.LAST_SELECTED_ROUTE] = value.lastSelectedRoute
     prefs[Keys.SIDEBAR_EXPANDED] = value.sidebarExpanded
     prefs[Keys.DEMO_MODE_ACTIVE] = value.demoModeActive
+    prefs[Keys.AI_ENABLED] = value.aiEnabled
+    prefs[Keys.AI_LANGUAGE_TAG] = value.aiLanguageTag
+    prefs[Keys.AI_VOICE_NAME] = value.aiVoiceName
+    prefs[Keys.AI_SPEECH_RATE] = value.aiSpeechRate
+    prefs[Keys.AI_VOLUME] = value.aiVolume
+    prefs[Keys.AI_AUTO_SPEAK] = value.aiAutoSpeak
+    prefs[Keys.AI_SHOW_TRANSCRIPT] = value.aiShowTranscriptBeforeSend
+    prefs[Keys.AI_PREVIEW_SIMPLE] = value.aiPreviewSimpleCommands
+    prefs[Keys.AI_CONFIRM_DESTRUCTIVE] = value.aiConfirmDestructiveActions
   }
 
   private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T {
