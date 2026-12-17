@@ -58,6 +58,7 @@ data class AiContextSnapshot(
   val lastTaskTitle: String? = null,
   val lastNoteId: Long? = null,
   val lastNoteTitle: String? = null,
+  val userApiKey: String = "",
 )
 
 data class TaskAiReply(
@@ -73,8 +74,10 @@ data class TaskAiReply(
 )
 
 interface TaskAiRepository {
-  val isFirebaseConnected: Boolean
+  val isAiConfigured: Boolean
   val statusNotice: String
+
+  fun isConfiguredForKey(userApiKey: String?): Boolean = isAiConfigured
 
   suspend fun processPrompt(
     prompt: String,

@@ -61,8 +61,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.IconButton
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -96,7 +101,7 @@ fun SettingsScreen(
   backupPreview: BackupPreview?,
   availableVoices: List<VoiceOption> = emptyList(),
   aiCommandHistory: List<AiCommandHistoryEntity> = emptyList(),
-  isAiFirebaseConnected: Boolean = false,
+  isAiConfigured: Boolean = false,
   aiStatusNotice: String = "",
   onUpdatePrefs: ((AppPreferences) -> AppPreferences) -> Unit,
   onResetDefaults: () -> Unit,
@@ -478,10 +483,15 @@ fun SettingsScreen(
     // 3.5. TaskFlow AI Voice & Behavior Settings
     item {
       SettingsCard(title = "TaskFlow AI и голос", icon = Icons.Rounded.AutoAwesome) {
-        if (!isAiFirebaseConnected && aiStatusNotice.isNotBlank()) {
+        var apiKeyDraft by remember(prefs.geminiApiKey) { mutableStateOf(prefs.geminiApiKey) }
+        var showApiKey by remember { mutableStateOf(false) }
+
+        if (aiStatusNotice.isNotBlank()) {
           Surface(
             shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+            color =
+              if (isAiConfigured) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+              else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
           ) {
             Row(
               modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -491,14 +501,61 @@ fun SettingsScreen(
               Icon(
                 Icons.Rounded.Info,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.secondary,
+                tint =
+                  if (isAiConfigured) MaterialTheme.colorScheme.primary
+                  else MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.size(18.dp),
               )
               Text(
                 text = aiStatusNotice,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = MaterialTheme.colorScheme.onSurface,
               )
+            }
+          }
+        }
+
+        OutlinedTextField(
+          value = apiKeyDraft,
+          onValueChange = { apiKeyDraft = it },
+          label = { Text("Gemini API ключ (AIza...)") },
+          supportingText = {
+            Text("Хранится локально на устройстве. Оставьте пустым, если ключ задан при сборке.")
+          },
+          singleLine = true,
+          visualTransformation =
+            if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+          trailingIcon = {
+            IconButton(onClick = { showApiKey = !showApiKey }) {
+              Icon(
+                imageVector =
+                  if (showApiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                contentDescription = if (showApiKey) "Скрыть ключ" else "Показать ключ",
+              )
+            }
+          },
+          modifier = Modifier.fillMaxWidth().testTag("settings_gemini_key_input"),
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Button(
+            onClick = { onUpdatePrefs { it.copy(geminiApiKey = apiKeyDraft.trim()) } },
+            enabled = apiKeyDraft.trim() != prefs.geminiApiKey,
+            modifier = Modifier.weight(1f).testTag("settings_save_gemini_key_btn"),
+          ) {
+            Text("Сохранить ключ")
+          }
+          if (prefs.geminiApiKey.isNotBlank()) {
+            OutlinedButton(
+              onClick = {
+                apiKeyDraft = ""
+                onUpdatePrefs { it.copy(geminiApiKey = "") }
+              },
+              modifier = Modifier.testTag("settings_clear_gemini_key_btn"),
+            ) {
+              Text("Очистить")
             }
           }
         }

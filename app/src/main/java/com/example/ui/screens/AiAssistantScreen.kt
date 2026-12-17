@@ -74,9 +74,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.ai.AiActionPreview
 import com.example.ai.AiActionStatus
@@ -103,7 +107,7 @@ fun AiAssistantScreen(
   draftInput: String,
   voiceState: VoiceInputState,
   isSpeaking: Boolean,
-  isFirebaseConnected: Boolean,
+  isAiConfigured: Boolean,
   statusNotice: String,
   hasRecordPermission: () -> Boolean,
   onDraftChange: (String) -> Unit,
@@ -116,6 +120,7 @@ fun AiAssistantScreen(
   onNewConversation: () -> Unit,
   onResolveConfirmation: (String, Boolean) -> Unit,
   onOpenAiSettings: () -> Unit,
+  onSaveGeminiApiKey: (String) -> Unit = {},
 ) {
   val style = LocalTaskFlowStyle.current
   val listState = rememberLazyListState()
@@ -172,7 +177,7 @@ fun AiAssistantScreen(
         Column {
           Text("TaskFlow AI", style = MaterialTheme.typography.titleMedium)
           Text(
-            text = if (isFirebaseConnected) "Gemini подключён" else "Демо-режим (нужен Firebase)",
+            text = if (isAiConfigured) "Gemini API подключён" else "Требуется Gemini API ключ",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -203,30 +208,67 @@ fun AiAssistantScreen(
       }
     }
 
-    // Required notice when Firebase AI Logic is not connected
-    if (!isFirebaseConnected) {
+    // Inline Gemini API key prompt when not configured
+    if (!isAiConfigured) {
+      var inlineKey by remember(prefs.geminiApiKey) { mutableStateOf(prefs.geminiApiKey) }
+      var showKey by remember { mutableStateOf(false) }
       Surface(
         shape = RoundedCornerShape(style.mediumCorner),
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
-        modifier = Modifier.testTag("ai_firebase_notice_banner"),
+        modifier = Modifier.testTag("ai_gemini_key_banner"),
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-          verticalAlignment = Alignment.Top,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(12.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Icon(
-            imageVector = Icons.Rounded.Info,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.size(20.dp),
-          )
-          Text(
-            text = statusNotice,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-          )
+          Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Info,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.secondary,
+              modifier = Modifier.size(20.dp),
+            )
+            Text(
+              text = statusNotice,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            OutlinedTextField(
+              value = inlineKey,
+              onValueChange = { inlineKey = it },
+              label = { Text("Gemini API Key (AIza...)") },
+              singleLine = true,
+              visualTransformation =
+                if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+              trailingIcon = {
+                IconButton(onClick = { showKey = !showKey }) {
+                  Icon(
+                    imageVector =
+                      if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                    contentDescription = if (showKey) "Скрыть ключ" else "Показать ключ",
+                  )
+                }
+              },
+              modifier = Modifier.weight(1f).testTag("ai_inline_key_input"),
+            )
+            Button(
+              onClick = { onSaveGeminiApiKey(inlineKey.trim()) },
+              enabled = inlineKey.isNotBlank(),
+              modifier = Modifier.testTag("ai_inline_save_key_btn"),
+            ) {
+              Text("Сохранить")
+            }
+          }
         }
       }
     }

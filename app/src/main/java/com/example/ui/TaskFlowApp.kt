@@ -644,8 +644,8 @@ fun TaskFlowApp(
                       draftInput = aiDraftInput,
                       voiceState = voiceInputState,
                       isSpeaking = isAiSpeaking,
-                      isFirebaseConnected = viewModel.isAiFirebaseConnected,
-                      statusNotice = viewModel.aiStatusNotice,
+                      isAiConfigured = viewModel.isAiConfigured(prefs),
+                      statusNotice = viewModel.aiStatusNotice(prefs),
                       hasRecordPermission = viewModel::hasRecordAudioPermission,
                       onDraftChange = viewModel::updateAiDraftInput,
                       onSubmitPrompt = { text -> viewModel.submitAiPrompt(text) },
@@ -657,6 +657,9 @@ fun TaskFlowApp(
                       onNewConversation = viewModel::startNewAiConversation,
                       onResolveConfirmation = viewModel::resolveAiConfirmation,
                       onOpenAiSettings = { viewModel.navigateTo(NavDestination.SETTINGS) },
+                      onSaveGeminiApiKey = { key ->
+                        viewModel.updatePreferences { it.copy(geminiApiKey = key) }
+                      },
                     )
 
                   NavDestination.SETTINGS ->
@@ -666,8 +669,8 @@ fun TaskFlowApp(
                       backupPreview = backupPreview,
                       availableVoices = availableVoices,
                       aiCommandHistory = aiCommandHistory,
-                      isAiFirebaseConnected = viewModel.isAiFirebaseConnected,
-                      aiStatusNotice = viewModel.aiStatusNotice,
+                      isAiConfigured = viewModel.isAiConfigured(prefs),
+                      aiStatusNotice = viewModel.aiStatusNotice(prefs),
                       onUpdatePrefs = viewModel::updatePreferences,
                       onResetDefaults = viewModel::resetSettingsToDefaults,
                       onExportBackup = { uri -> viewModel.exportBackupToUri(context, uri) },

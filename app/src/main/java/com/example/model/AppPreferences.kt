@@ -152,6 +152,7 @@ data class AppPreferences(
   val aiShowTranscriptBeforeSend: Boolean = true,
   val aiPreviewSimpleCommands: Boolean = false,
   val aiConfirmDestructiveActions: Boolean = true,
+  val geminiApiKey: String = "",
 ) {
   val effectivePrimaryHex: Long
     get() =

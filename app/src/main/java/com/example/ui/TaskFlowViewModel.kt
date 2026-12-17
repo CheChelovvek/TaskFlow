@@ -125,8 +125,14 @@ class TaskFlowViewModel(application: Application) : AndroidViewModel(application
   val isAiSpeaking: StateFlow<Boolean> = voiceOutput.isSpeaking
   val availableVoices: StateFlow<List<VoiceOption>> = voiceOutput.availableVoices
 
-  val aiStatusNotice: String = aiRepo.statusNotice
-  val isAiFirebaseConnected: Boolean = aiRepo.isFirebaseConnected
+  fun isAiConfigured(prefs: AppPreferences): Boolean = aiRepo.isConfiguredForKey(prefs.geminiApiKey)
+
+  fun aiStatusNotice(prefs: AppPreferences): String =
+    if (isAiConfigured(prefs)) {
+      "TaskFlow AI подключён напрямую к Gemini API (без Firebase)."
+    } else {
+      aiRepo.statusNotice
+    }
 
   private val _aiMessages = MutableStateFlow<List<AiChatMessage>>(emptyList())
   val aiMessages: StateFlow<List<AiChatMessage>> = _aiMessages.asStateFlow()
@@ -865,6 +871,7 @@ class TaskFlowViewModel(application: Application) : AndroidViewModel(application
       lastTaskTitle = lastAiTaskTitle,
       lastNoteId = lastAiNoteId,
       lastNoteTitle = lastAiNoteTitle,
+      userApiKey = prefs.geminiApiKey,
     )
   }
 

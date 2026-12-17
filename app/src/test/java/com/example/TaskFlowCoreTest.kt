@@ -7,9 +7,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.ai.AiActionStatus
 import com.example.ai.AiContextSnapshot
-import com.example.ai.FirebaseTaskAiRepository
+import com.example.ai.GeminiApiTaskAiRepository
 import com.example.ai.TaskFlowToolExecutor
-import com.example.ai.configureAppCheck
 import com.example.data.backup.BackupManager
 import com.example.data.backup.BackupValidationResult
 import com.example.data.backup.SmartFilterSerializer
@@ -29,7 +28,6 @@ import com.example.model.RecurrenceType
 import com.example.model.SmartFilterConfig
 import com.example.model.TaskPriority
 import com.example.util.DateTimeUtils
-import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
@@ -90,12 +88,13 @@ class TaskFlowCoreTest {
     )
 
   @Test
-  fun firebaseAppInitializesFromPackagedGoogleServicesResources() {
-    configureAppCheck(appContext, null)
-    val apps = FirebaseApp.getApps(appContext)
-    assertTrue("FirebaseApp must initialize from packaged google-services.json", apps.isNotEmpty())
-    val aiRepo = FirebaseTaskAiRepository(appContext, db.dao(), taskRepo)
-    assertTrue(aiRepo.isFirebaseConnected)
+  fun directGeminiRepoResolvesUserKeyAndIgnoresPlaceholder() {
+    val aiRepo = GeminiApiTaskAiRepository(db.dao(), taskRepo)
+    assertEquals("", GeminiApiTaskAiRepository.resolveApiKey("MY_GEMINI_API_KEY"))
+    assertEquals("", GeminiApiTaskAiRepository.resolveApiKey("   "))
+    assertEquals("AIzaTestKey123", GeminiApiTaskAiRepository.resolveApiKey("  AIzaTestKey123  "))
+    assertTrue(aiRepo.isConfiguredForKey("AIzaTestKey123"))
+    assertFalse(aiRepo.isConfiguredForKey("MY_GEMINI_API_KEY"))
   }
 
   @Test
@@ -345,12 +344,14 @@ class TaskFlowCoreTest {
         userName = "Богдан",
         colorPreset = ColorSchemePreset.EMERALD_ZEN,
         aiAutoSpeak = false,
+        geminiApiKey = "AIzaSavedUserKey",
       )
     }
     val restored = settingsRepo.preferencesFlow.first()
     assertEquals("Богдан", restored.userName)
     assertEquals(ColorSchemePreset.EMERALD_ZEN, restored.colorPreset)
     assertFalse(restored.aiAutoSpeak)
+    assertEquals("AIzaSavedUserKey", restored.geminiApiKey)
   }
 
   @Test

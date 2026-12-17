@@ -76,6 +76,7 @@ class SettingsRepository(private val context: Context) {
     val AI_SHOW_TRANSCRIPT = booleanPreferencesKey("ai_show_transcript_before_send")
     val AI_PREVIEW_SIMPLE = booleanPreferencesKey("ai_preview_simple_commands")
     val AI_CONFIRM_DESTRUCTIVE = booleanPreferencesKey("ai_confirm_destructive_actions")
+    val GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
   }
 
   val preferencesFlow: Flow<AppPreferences> =
@@ -154,6 +155,7 @@ class SettingsRepository(private val context: Context) {
           aiShowTranscriptBeforeSend = prefs[Keys.AI_SHOW_TRANSCRIPT] ?: true,
           aiPreviewSimpleCommands = prefs[Keys.AI_PREVIEW_SIMPLE] ?: false,
           aiConfirmDestructiveActions = prefs[Keys.AI_CONFIRM_DESTRUCTIVE] ?: true,
+          geminiApiKey = prefs[Keys.GEMINI_API_KEY] ?: "",
         )
       }
 
@@ -247,6 +249,7 @@ class SettingsRepository(private val context: Context) {
       aiShowTranscriptBeforeSend = prefs[Keys.AI_SHOW_TRANSCRIPT] ?: true,
       aiPreviewSimpleCommands = prefs[Keys.AI_PREVIEW_SIMPLE] ?: false,
       aiConfirmDestructiveActions = prefs[Keys.AI_CONFIRM_DESTRUCTIVE] ?: true,
+      geminiApiKey = prefs[Keys.GEMINI_API_KEY] ?: "",
     )
   }
 
@@ -295,6 +298,7 @@ class SettingsRepository(private val context: Context) {
     prefs[Keys.AI_SHOW_TRANSCRIPT] = value.aiShowTranscriptBeforeSend
     prefs[Keys.AI_PREVIEW_SIMPLE] = value.aiPreviewSimpleCommands
     prefs[Keys.AI_CONFIRM_DESTRUCTIVE] = value.aiConfirmDestructiveActions
+    prefs[Keys.GEMINI_API_KEY] = value.geminiApiKey
   }
 
   private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T {

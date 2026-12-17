@@ -69,10 +69,9 @@ jobs:
           path: debug.keystore
           key: taskflow-debug-keystore-v1
 
-      - name: Ensure signing keystore and Firebase config
+      - name: Ensure signing keystore and optional Gemini env
         env:
-          SECRET_GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON }}
-          SECRET_GOOGLE_SERVICES_B64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          SECRET_GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           if [ ! -f debug.keystore ]; then
             echo "Generating a persistent debug.keystore (will be reused across future GitHub builds via cache)..."
@@ -89,17 +88,11 @@ jobs:
             echo "Using existing persistent debug.keystore."
           fi
 
-          if [ -n "$SECRET_GOOGLE_SERVICES" ]; then
-            printf '%s' "$SECRET_GOOGLE_SERVICES" > app/google-services.json
-            echo "Restored app/google-services.json from GitHub Secret GOOGLE_SERVICES_JSON."
-          elif [ -n "$SECRET_GOOGLE_SERVICES_B64" ]; then
-            echo "$SECRET_GOOGLE_SERVICES_B64" | tr -d '\n\r ' | base64 -d > app/google-services.json
-            echo "Restored app/google-services.json from GitHub Secret GOOGLE_SERVICES_JSON_BASE64."
-          elif [ -f app/google-services.json ]; then
-            echo "Using app/google-services.json from repository."
+          if [ -n "$SECRET_GEMINI_API_KEY" ]; then
+            printf 'GEMINI_API_KEY=%s\n' "$SECRET_GEMINI_API_KEY" > .env
+            echo "Configured GEMINI_API_KEY from GitHub Secrets."
           else
-            echo "ERROR: app/google-services.json is missing! Add GOOGLE_SERVICES_JSON secret in GitHub Settings -> Secrets -> Actions."
-            exit 1
+            echo "No GEMINI_API_KEY GitHub Secret set; user can enter key inside TaskFlow AI settings."
           fi
 
       - name: Grant execute permission for gradlew

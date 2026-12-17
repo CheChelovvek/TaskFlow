@@ -1,7 +1,7 @@
 package com.example
 
 import android.app.Application
-import com.example.ai.FirebaseTaskAiRepository
+import com.example.ai.GeminiApiTaskAiRepository
 import com.example.ai.TaskAiRepository
 import com.example.data.db.TaskFlowDatabase
 import com.example.data.preferences.SettingsRepository
@@ -23,8 +23,7 @@ class TaskFlowApplication : Application() {
     )
   }
   val taskAiRepository: TaskAiRepository by lazy {
-    FirebaseTaskAiRepository(
-      context = this,
+    GeminiApiTaskAiRepository(
       dao = database.dao(),
       taskRepository = taskRepository,
     )
