@@ -17,8 +17,18 @@ private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
 fun configureAppCheck(context: Context, intent: Intent?) {
   try {
-    if (FirebaseApp.getApps(context).isEmpty()) {
-      FirebaseApp.initializeApp(context)
+    val firebaseApp =
+      if (FirebaseApp.getApps(context).isEmpty()) {
+        FirebaseApp.initializeApp(context)
+      } else {
+        FirebaseApp.getInstance()
+      }
+    if (firebaseApp == null) {
+      Log.e(
+        TAG,
+        "FirebaseApp could not be initialized: missing google_app_id / google-services.json config.",
+      )
+      return
     }
 
     if (BuildConfig.DEBUG) {

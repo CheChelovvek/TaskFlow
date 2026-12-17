@@ -131,6 +131,9 @@ class TaskFlowToolExecutor(
 
     val listsById = dao.getAllListsOnce().associateBy { it.id }
     val projectsById = dao.getAllProjectsOnce().associateBy { it.id }
+    val tagsById = dao.getAllTagsOnce().associateBy { it.id }
+    val tagNamesByTaskId =
+      dao.getAllTaskTagRefsOnce().groupBy({ it.taskId }, { tagsById[it.tagId]?.name?.lowercase().orEmpty() })
 
     val matches =
       dao.getAllTasksOnce().filter { task ->
@@ -163,10 +166,12 @@ class TaskFlowToolExecutor(
           }
         if (!dateOk) return@filter false
         if (query.isNotEmpty()) {
+          val taskTags = tagNamesByTaskId[task.id].orEmpty()
           val textOk =
             task.title.lowercase().contains(query) ||
               task.description.lowercase().contains(query) ||
-              task.notes.lowercase().contains(query)
+              task.notes.lowercase().contains(query) ||
+              taskTags.any { it.contains(query) }
           if (!textOk) return@filter false
         }
         true
@@ -405,11 +410,12 @@ class TaskFlowToolExecutor(
       } else null
 
     val finalDueDay =
-      when {
-        clearDueDate -> null
-        parsedDue != null -> parsedDue
-        else -> task.dueDateEpochDay
-      } ?: if (parsedTime != null) DateTimeUtils.currentEpochDay(context.timezoneId) else null
+      if (clearDueDate) {
+        null
+      } else {
+        (parsedDue ?: task.dueDateEpochDay)
+          ?: if (parsedTime != null) DateTimeUtils.currentEpochDay(context.timezoneId) else null
+      }
 
     val finalDueTime =
       when {

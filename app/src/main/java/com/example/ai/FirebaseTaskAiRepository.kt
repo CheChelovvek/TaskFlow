@@ -1,10 +1,12 @@
 package com.example.ai
 
+import android.content.Context
 import android.util.Log
 import com.example.data.db.TaskFlowDao
 import com.example.data.repository.TaskRepository
 import com.example.util.DateTimeUtils
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
@@ -52,16 +54,30 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
 )
 
 class FirebaseTaskAiRepository(
+  context: Context,
   private val dao: TaskFlowDao,
   taskRepository: TaskRepository,
 ) : TaskAiRepository {
 
+  private val appContext = context.applicationContext
   private val toolExecutor = TaskFlowToolExecutor(dao, taskRepository)
   private val aiService by lazy { Firebase.ai }
 
-  override val isFirebaseConnected: Boolean = true
-  override val statusNotice: String =
-    "TaskFlow AI работает через Firebase AI Logic (Gemini) без локального API-ключа."
+  override val isFirebaseConnected: Boolean
+    get() = FirebaseApp.getApps(appContext).isNotEmpty() || FirebaseApp.initializeApp(appContext) != null
+
+  override val statusNotice: String
+    get() =
+      if (isFirebaseConnected) {
+        "TaskFlow AI подключён через Firebase AI Logic (Gemini) без локального API-ключа."
+      } else {
+        "Конфигурация Firebase (google-services.json) отсутствует в этой сборке APK. Соберите приложение с актуальным google-services.json."
+      }
+
+  private fun ensureFirebaseInitialized(): Boolean {
+    if (FirebaseApp.getApps(appContext).isNotEmpty()) return true
+    return FirebaseApp.initializeApp(appContext) != null
+  }
 
   private val toolDeclarations: List<FunctionDeclaration> by lazy {
     listOf(
@@ -435,6 +451,14 @@ class FirebaseTaskAiRepository(
     history: List<AiChatMessage>,
     context: AiContextSnapshot,
   ): TaskAiReply {
+    if (!ensureFirebaseInitialized()) {
+      Log.e(TAG, "FirebaseApp is not initialized and could not be initialized from resources.")
+      return TaskAiReply(
+        replyText =
+          "Firebase не инициализирован в этой сборке (отсутствуют параметры google-services.json). Пересоберите APK с файлом google-services.json и актуальным ключом подписи.",
+        isError = true,
+      )
+    }
     return try {
       val systemInstruction = buildSystemInstruction(context)
       val mappedHistory =

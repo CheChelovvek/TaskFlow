@@ -23,7 +23,11 @@ class TaskFlowApplication : Application() {
     )
   }
   val taskAiRepository: TaskAiRepository by lazy {
-    FirebaseTaskAiRepository(dao = database.dao(), taskRepository = taskRepository)
+    FirebaseTaskAiRepository(
+      context = this,
+      dao = database.dao(),
+      taskRepository = taskRepository,
+    )
   }
 
   override fun onCreate() {

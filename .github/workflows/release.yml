@@ -44,13 +44,16 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Restore or generate CI debug keystore
+      - name: Restore consistent signing keystore and verify Firebase config
         run: |
-          if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+          if [ ! -f debug.keystore.base64 ]; then
+            echo "ERROR: debug.keystore.base64 is missing! Refusing to generate a new keystore to preserve APK upgrade compatibility."
+            exit 1
           fi
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          base64 -d debug.keystore.base64 > debug.keystore
+          if [ ! -f app/google-services.json ]; then
+            echo "ERROR: app/google-services.json is missing! Firebase AI Logic requires google-services.json."
+            exit 1
           fi
 
       - name: Grant execute permission for gradlew
@@ -64,12 +67,13 @@ jobs:
         run: |
           mkdir -p release-artifacts
           cp app/build/outputs/apk/debug/app-debug.apk release-artifacts/TaskFlow.apk
+          APP_VERSION=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
           elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
             TAG="${{ inputs.tag_name }}"
           else
-            TAG="v1.0.${GITHUB_RUN_NUMBER}"
+            TAG="v${APP_VERSION:-1.0.1}-r${GITHUB_RUN_NUMBER}"
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
