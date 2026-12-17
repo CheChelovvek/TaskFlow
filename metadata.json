@@ -1,0 +1,6 @@
+{
+  "name": "TaskFlow",
+  "description": "Персональный центр управления задачами, проектами, календарём, привычками и продуктивностью с глубокой персонализацией и локальным надёжным хранилищем.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

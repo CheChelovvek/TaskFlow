@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">TaskFlow</string>
+    <string name="nav_home">Главная</string>
+    <string name="nav_today">Сегодня</string>
+    <string name="nav_upcoming">Предстоящие</string>
+    <string name="nav_calendar">Календарь</string>
+    <string name="nav_projects">Проекты</string>
+    <string name="nav_lists">Списки</string>
+    <string name="nav_favorites">Избранное</string>
+    <string name="nav_smart_lists">Умные списки</string>
+    <string name="nav_completed">Выполненные</string>
+    <string name="nav_archive">Архив</string>
+    <string name="nav_trash">Корзина</string>
+    <string name="nav_stats">Статистика</string>
+    <string name="nav_settings">Настройки</string>
+    <string name="nav_more">Ещё</string>
+    <string name="action_add_task">Новая задача</string>
+    <string name="action_quick_add_hint">Быстро добавить задачу...</string>
+    <string name="action_undo">Отменить</string>
+    <string name="notification_channel_reminders_name">Напоминания о задачах</string>
+    <string name="notification_channel_reminders_desc">Запланированные уведомления по задачам и срокам TaskFlow</string>
+    <string name="notification_channel_gentle_name">Мягкие напоминания</string>
+    <string name="notification_channel_silent_name">Тихие уведомления</string>
+</resources>
