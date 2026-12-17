@@ -222,4 +222,69 @@ object DateTimeUtils {
     val cal = epochDayToCalendar(epochDay, timezoneId)
     return cal.get(Calendar.DAY_OF_MONTH)
   }
+
+  fun epochDayToIsoDate(epochDay: Long): String {
+    val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+      timeInMillis = epochDay * MILLIS_PER_DAY
+    }
+    return String.format(
+      Locale.US,
+      "%04d-%02d-%02d",
+      utc.get(Calendar.YEAR),
+      utc.get(Calendar.MONTH) + 1,
+      utc.get(Calendar.DAY_OF_MONTH),
+    )
+  }
+
+  fun parseIsoDateToEpochDay(isoDate: String): Long? {
+    val match = Regex("^(\\d{4})-(\\d{2})-(\\d{2})$").matchEntire(isoDate.trim()) ?: return null
+    val year = match.groupValues[1].toIntOrNull() ?: return null
+    val month = match.groupValues[2].toIntOrNull() ?: return null
+    val day = match.groupValues[3].toIntOrNull() ?: return null
+    if (month !in 1..12 || day !in 1..31) return null
+    val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+      isLenient = false
+      clear()
+      set(year, month - 1, day, 0, 0, 0)
+      set(Calendar.MILLISECOND, 0)
+    }
+    return runCatching {
+      cal.timeInMillis // triggers strict date validation (e.g. rejects Feb 30)
+      cal.timeInMillis / MILLIS_PER_DAY
+    }.getOrNull()
+  }
+
+  fun parseTimeHhMmToMinutes(timeStr: String): Int? {
+    val match = Regex("^(\\d{1,2}):(\\d{2})$").matchEntire(timeStr.trim()) ?: return null
+    val hour = match.groupValues[1].toIntOrNull() ?: return null
+    val minute = match.groupValues[2].toIntOrNull() ?: return null
+    if (hour !in 0..23 || minute !in 0..59) return null
+    return hour * 60 + minute
+  }
+
+  fun buildAiCalendarContext(timezoneId: String = TimeZone.getDefault().id): String {
+    val tz = TimeZone.getTimeZone(timezoneId)
+    val nowCal = Calendar.getInstance(tz)
+    val todayEpoch = calendarToEpochDay(nowCal)
+    val weekdayFmt = SimpleDateFormat("EEEE", ruLocale).apply { timeZone = tz }
+    val timeFmt = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = tz }
+
+    val sb = StringBuilder()
+    sb.appendLine("Текущая дата: ${epochDayToIsoDate(todayEpoch)} (${weekdayFmt.format(nowCal.time)})")
+    sb.appendLine("Текущее время: ${timeFmt.format(nowCal.time)} (часовой пояс: $timezoneId)")
+    sb.appendLine("Справочник ближайших дней:")
+    for (offset in 0..13) {
+      val dayEpoch = todayEpoch + offset
+      val dayCal = epochDayToCalendar(dayEpoch, timezoneId)
+      val prefix =
+        when (offset) {
+          0 -> "сегодня"
+          1 -> "завтра"
+          2 -> "послезавтра"
+          else -> "+$offset дн."
+        }
+      sb.appendLine("  ${epochDayToIsoDate(dayEpoch)} = ${weekdayFmt.format(dayCal.time)} ($prefix)")
+    }
+    return sb.toString().trim()
+  }
 }

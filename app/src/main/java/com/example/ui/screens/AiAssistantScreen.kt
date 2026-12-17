@@ -497,10 +497,17 @@ private fun ChatBubbleItem(
       modifier = Modifier.widthIn(max = 520.dp),
       shape = RoundedCornerShape(style.mediumCorner),
       color =
-        if (isUser) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surface,
+        when {
+          isUser -> MaterialTheme.colorScheme.primaryContainer
+          message.isError -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+          else -> MaterialTheme.colorScheme.surface
+        },
       border =
-        if (isUser) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        when {
+          isUser -> null
+          message.isError -> BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f))
+          else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        },
     ) {
       Column(
         modifier = Modifier.padding(12.dp),
@@ -519,8 +526,11 @@ private fun ChatBubbleItem(
               text = if (isUser) "Вы" else "TaskFlow AI",
               style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
               color =
-                if (isUser) MaterialTheme.colorScheme.onPrimaryContainer
-                else MaterialTheme.colorScheme.primary,
+                when {
+                  isUser -> MaterialTheme.colorScheme.onPrimaryContainer
+                  message.isError -> MaterialTheme.colorScheme.error
+                  else -> MaterialTheme.colorScheme.primary
+                },
             )
             if (message.isVoiceInput) {
               Icon(
@@ -530,15 +540,15 @@ private fun ChatBubbleItem(
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
               )
             }
-            if (message.isPlaceholderSample) {
+            if (message.isError) {
               Surface(
                 shape = RoundedCornerShape(6.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer,
+                color = MaterialTheme.colorScheme.errorContainer,
               ) {
                 Text(
-                  text = "Демо-пример",
+                  text = "Ошибка",
                   style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.onSecondaryContainer,
+                  color = MaterialTheme.colorScheme.onErrorContainer,
                   modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 )
               }
@@ -563,8 +573,11 @@ private fun ChatBubbleItem(
           text = message.text,
           style = MaterialTheme.typography.bodyMedium,
           color =
-            if (isUser) MaterialTheme.colorScheme.onPrimaryContainer
-            else MaterialTheme.colorScheme.onSurface,
+            when {
+              isUser -> MaterialTheme.colorScheme.onPrimaryContainer
+              message.isError -> MaterialTheme.colorScheme.onErrorContainer
+              else -> MaterialTheme.colorScheme.onSurface
+            },
         )
 
         message.actionPreviews.forEach { preview ->
@@ -630,17 +643,20 @@ private fun ActionPreviewCard(preview: AiActionPreview) {
         Text(preview.title, style = MaterialTheme.typography.labelLarge)
         val statusText =
           when (preview.status) {
-            AiActionStatus.SAMPLE_PREVIEW -> "Пример"
+            AiActionStatus.EXECUTED -> "Выполнено"
             AiActionStatus.AWAITING_CONFIRMATION -> "Ждёт подтверждения"
             AiActionStatus.CONFIRMED -> "Подтверждено"
             AiActionStatus.CANCELLED -> "Отменено"
+            AiActionStatus.FAILED -> "Ошибка"
           }
         Text(
           text = statusText,
           style = MaterialTheme.typography.labelSmall,
           color =
-            if (preview.status == AiActionStatus.CANCELLED) MaterialTheme.colorScheme.error
-            else MaterialTheme.colorScheme.primary,
+            when (preview.status) {
+              AiActionStatus.CANCELLED, AiActionStatus.FAILED -> MaterialTheme.colorScheme.error
+              else -> MaterialTheme.colorScheme.primary
+            },
         )
       }
       if (preview.details.isNotBlank()) {

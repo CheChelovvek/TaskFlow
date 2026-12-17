@@ -140,6 +140,11 @@ class TaskFlowViewModel(application: Application) : AndroidViewModel(application
   private val _aiLastWasVoice = MutableStateFlow(false)
   val aiLastWasVoice: StateFlow<Boolean> = _aiLastWasVoice.asStateFlow()
 
+  private var lastAiTaskId: Long? = null
+  private var lastAiTaskTitle: String? = null
+  private var lastAiNoteId: Long? = null
+  private var lastAiNoteTitle: String? = null
+
   val completionLogs: StateFlow<List<CompletionLogEntity>> =
     repo.allCompletionLogs.stateIn(
       scope = viewModelScope,
@@ -831,6 +836,36 @@ class TaskFlowViewModel(application: Application) : AndroidViewModel(application
     _aiMessages.value = emptyList()
     _aiDraftInput.value = ""
     _aiLastWasVoice.value = false
+    lastAiTaskId = null
+    lastAiTaskTitle = null
+    lastAiNoteId = null
+    lastAiNoteTitle = null
+  }
+
+  private fun buildAiContextSnapshot(prefs: AppPreferences): AiContextSnapshot {
+    val today = DateTimeUtils.currentEpochDay(prefs.timezoneId)
+    val active = allTasks.value.filter { !it.task.isDeleted && !it.task.isArchived }
+    return AiContextSnapshot(
+      userName = prefs.userName,
+      activeTasksCount = active.count { !it.task.isCompleted },
+      todayTasksCount = active.count { it.task.dueDateEpochDay == today && !it.task.isCompleted },
+      overdueTasksCount =
+        active.count {
+          !it.task.isCompleted &&
+            it.task.dueDateEpochDay != null &&
+            it.task.dueDateEpochDay < today
+        },
+      notesCount = notes.value.size,
+      listsCount = lists.value.size,
+      projectsCount = projects.value.size,
+      timezoneId = prefs.timezoneId,
+      confirmDestructiveActions = prefs.aiConfirmDestructiveActions,
+      previewSimpleCommands = prefs.aiPreviewSimpleCommands,
+      lastTaskId = lastAiTaskId,
+      lastTaskTitle = lastAiTaskTitle,
+      lastNoteId = lastAiNoteId,
+      lastNoteTitle = lastAiNoteTitle,
+    )
   }
 
   fun submitAiPrompt(rawText: String = _aiDraftInput.value, isVoice: Boolean = _aiLastWasVoice.value) {
@@ -857,34 +892,24 @@ class TaskFlowViewModel(application: Application) : AndroidViewModel(application
 
     viewModelScope.launch {
       try {
-        val today = DateTimeUtils.currentEpochDay(prefs.timezoneId)
-        val active = allTasks.value.filter { !it.task.isDeleted && !it.task.isArchived }
-        val contextSnapshot =
-          AiContextSnapshot(
-            userName = prefs.userName,
-            activeTasksCount = active.count { !it.task.isCompleted },
-            todayTasksCount = active.count { it.task.dueDateEpochDay == today && !it.task.isCompleted },
-            overdueTasksCount =
-              active.count {
-                !it.task.isCompleted &&
-                  it.task.dueDateEpochDay != null &&
-                  it.task.dueDateEpochDay < today
-              },
-            notesCount = notes.value.size,
-            listsCount = lists.value.size,
-            projectsCount = projects.value.size,
-            timezoneId = prefs.timezoneId,
-            confirmDestructiveActions = prefs.aiConfirmDestructiveActions,
-            previewSimpleCommands = prefs.aiPreviewSimpleCommands,
-          )
-
+        val contextSnapshot = buildAiContextSnapshot(prefs)
         val reply = aiRepo.processPrompt(prompt, historyBefore, contextSnapshot)
+        if (reply.updatedLastTaskId != null) {
+          lastAiTaskId = reply.updatedLastTaskId
+          lastAiTaskTitle = reply.updatedLastTaskTitle
+        }
+        if (reply.updatedLastNoteId != null) {
+          lastAiNoteId = reply.updatedLastNoteId
+          lastAiNoteTitle = reply.updatedLastNoteTitle
+        }
+
         val assistantMessage =
           AiChatMessage(
             role = AiTurnRole.ASSISTANT,
             text = reply.replyText,
-            isPlaceholderSample = reply.isPlaceholderSample,
+            isError = reply.isError,
             actionPreviews = reply.actionPreviews,
+            pendingActions = reply.pendingActions,
             needsConfirmation = reply.needsConfirmation,
           )
         _aiMessages.value = _aiMessages.value + assistantMessage
@@ -894,14 +919,24 @@ class TaskFlowViewModel(application: Application) : AndroidViewModel(application
           assistantReply = reply.replyText,
           executedActionsSummary = reply.actionPreviews.joinToString("; ") { it.title },
           isVoiceInput = isVoice,
-          isPlaceholderResponse = reply.isPlaceholderSample,
+          isPlaceholderResponse = false,
         )
 
-        if (prefs.aiAutoSpeak) {
+        if (prefs.aiAutoSpeak && !reply.isError) {
           speakAiText(reply.replyText)
         }
+      } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
       } catch (e: Exception) {
-        emitFeedback("Ошибка обработки запроса: ${e.message ?: "неизвестно"}", isError = true)
+        val msg = e.localizedMessage ?: "неизвестная ошибка"
+        _aiMessages.value =
+          _aiMessages.value +
+            AiChatMessage(
+              role = AiTurnRole.ASSISTANT,
+              text = "Не удалось выполнить запрос: $msg",
+              isError = true,
+            )
+        emitFeedback("Ошибка обработки запроса: $msg", isError = true)
       } finally {
         _aiProcessing.value = false
       }
@@ -931,16 +966,25 @@ class TaskFlowViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch {
       _aiProcessing.value = true
       try {
-        val reply = aiRepo.resolveConfirmation(msg, approved)
+        val contextSnapshot = buildAiContextSnapshot(preferences.value)
+        val reply = aiRepo.resolveConfirmation(msg, approved, contextSnapshot)
+        if (reply.updatedLastTaskId != null) {
+          lastAiTaskId = reply.updatedLastTaskId
+          lastAiTaskTitle = reply.updatedLastTaskTitle
+        }
+        if (reply.updatedLastNoteId != null) {
+          lastAiNoteId = reply.updatedLastNoteId
+          lastAiNoteTitle = reply.updatedLastNoteTitle
+        }
         val followUp =
           AiChatMessage(
             role = AiTurnRole.ASSISTANT,
             text = reply.replyText,
-            isPlaceholderSample = reply.isPlaceholderSample,
+            isError = reply.isError,
             actionPreviews = reply.actionPreviews,
           )
         _aiMessages.value = _aiMessages.value + followUp
-        if (preferences.value.aiAutoSpeak) {
+        if (preferences.value.aiAutoSpeak && !reply.isError) {
           speakAiText(reply.replyText)
         }
       } finally {

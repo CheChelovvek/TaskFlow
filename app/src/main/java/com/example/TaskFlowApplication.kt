@@ -1,7 +1,7 @@
 package com.example
 
 import android.app.Application
-import com.example.ai.PlaceholderTaskAiRepository
+import com.example.ai.FirebaseTaskAiRepository
 import com.example.ai.TaskAiRepository
 import com.example.data.db.TaskFlowDatabase
 import com.example.data.preferences.SettingsRepository
@@ -22,7 +22,9 @@ class TaskFlowApplication : Application() {
       syncEngine = syncEngine,
     )
   }
-  val taskAiRepository: TaskAiRepository by lazy { PlaceholderTaskAiRepository() }
+  val taskAiRepository: TaskAiRepository by lazy {
+    FirebaseTaskAiRepository(dao = database.dao(), taskRepository = taskRepository)
+  }
 
   override fun onCreate() {
     super.onCreate()
