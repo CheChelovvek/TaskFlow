@@ -71,6 +71,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import com.example.ai.GeminiApiTaskAiRepository
 import com.example.ai.VoiceOption
 import com.example.data.backup.BackupPreview
 import com.example.data.db.AiCommandHistoryEntity
@@ -518,9 +519,9 @@ fun SettingsScreen(
         OutlinedTextField(
           value = apiKeyDraft,
           onValueChange = { apiKeyDraft = it },
-          label = { Text("Gemini API ключ (AIza...)") },
+          label = { Text("Gemini API ключ (AIza... или AQ...)") },
           supportingText = {
-            Text("Хранится локально на устройстве. Оставьте пустым, если ключ задан при сборке.")
+            Text("Хранится локально на устройстве. Можно вставить только ключ (или фрагмент cURL — ключ извлечётся автоматически).")
           },
           singleLine = true,
           visualTransformation =
@@ -541,8 +542,12 @@ fun SettingsScreen(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           Button(
-            onClick = { onUpdatePrefs { it.copy(geminiApiKey = apiKeyDraft.trim()) } },
-            enabled = apiKeyDraft.trim() != prefs.geminiApiKey,
+            onClick = {
+              val cleaned = GeminiApiTaskAiRepository.normalizeApiKey(apiKeyDraft)
+              apiKeyDraft = cleaned
+              onUpdatePrefs { it.copy(geminiApiKey = cleaned) }
+            },
+            enabled = GeminiApiTaskAiRepository.normalizeApiKey(apiKeyDraft) != prefs.geminiApiKey,
             modifier = Modifier.weight(1f).testTag("settings_save_gemini_key_btn"),
           ) {
             Text("Сохранить ключ")

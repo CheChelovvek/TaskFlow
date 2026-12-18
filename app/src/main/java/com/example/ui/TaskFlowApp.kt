@@ -658,7 +658,8 @@ fun TaskFlowApp(
                       onResolveConfirmation = viewModel::resolveAiConfirmation,
                       onOpenAiSettings = { viewModel.navigateTo(NavDestination.SETTINGS) },
                       onSaveGeminiApiKey = { key ->
-                        viewModel.updatePreferences { it.copy(geminiApiKey = key) }
+                        val cleaned = com.example.ai.GeminiApiTaskAiRepository.normalizeApiKey(key)
+                        viewModel.updatePreferences { it.copy(geminiApiKey = cleaned) }
                       },
                     )
 

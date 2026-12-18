@@ -71,16 +71,26 @@ class GeminiApiTaskAiRepository(
   override fun isConfiguredForKey(userApiKey: String?): Boolean = resolveApiKey(userApiKey).isNotBlank()
 
   companion object {
+    private val EXTRACT_KEY_REGEX =
+      Regex("""(?:AIza[0-9A-Za-z_-]{20,}|AQ\.[0-9A-Za-z._-]{20,})""")
+    private val HEADER_KEY_REGEX =
+      Regex("""x-goog-api-key:\s*['"]?([A-Za-z0-9._-]{16,})""")
+
+    fun normalizeApiKey(raw: String?): String {
+      val trimmed = raw?.trim().orEmpty()
+      if (trimmed.isBlank() || trimmed == PLACEHOLDER_API_KEY) return ""
+      EXTRACT_KEY_REGEX.find(trimmed)?.let { return it.value }
+      HEADER_KEY_REGEX.find(trimmed)?.groupValues?.getOrNull(1)?.let { return it }
+      val sanitized = trimmed.filter { it.code in 0x21..0x7E }
+      return if (sanitized == PLACEHOLDER_API_KEY) "" else sanitized
+    }
+
     fun resolveApiKey(userApiKey: String?): String {
-      val userTrimmed = userApiKey?.trim().orEmpty()
-      if (userTrimmed.isNotBlank() && userTrimmed != PLACEHOLDER_API_KEY) {
-        return userTrimmed
+      val userNormalized = normalizeApiKey(userApiKey)
+      if (userNormalized.isNotBlank()) {
+        return userNormalized
       }
-      val buildTrimmed = BuildConfig.GEMINI_API_KEY.trim()
-      if (buildTrimmed.isNotBlank() && buildTrimmed != PLACEHOLDER_API_KEY) {
-        return buildTrimmed
-      }
-      return ""
+      return normalizeApiKey(BuildConfig.GEMINI_API_KEY)
     }
   }
 
@@ -782,6 +792,9 @@ class GeminiApiTaskAiRepository(
       return "Не удалось связаться с Gemini API. Проверьте подключение к интернету и попробуйте снова."
     }
     val raw = e.localizedMessage ?: e.message.orEmpty()
+    if ("x-goog-api-key" in raw.lowercase() || "unexpected char" in raw.lowercase()) {
+      return "Некорректный формат Gemini API ключа (возможно, вставлен лишний текст или перенос строки). Откройте Настройки и вставьте только сам ключ."
+    }
     return if (raw.isNotBlank()) "Ошибка при обращении к Gemini: $raw"
     else "Не удалось выполнить запрос к Gemini."
   }

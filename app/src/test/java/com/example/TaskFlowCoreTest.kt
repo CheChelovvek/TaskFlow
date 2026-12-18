@@ -92,8 +92,23 @@ class TaskFlowCoreTest {
     val aiRepo = GeminiApiTaskAiRepository(db.dao(), taskRepo)
     assertEquals("", GeminiApiTaskAiRepository.resolveApiKey("MY_GEMINI_API_KEY"))
     assertEquals("", GeminiApiTaskAiRepository.resolveApiKey("   "))
-    assertEquals("AIzaTestKey123", GeminiApiTaskAiRepository.resolveApiKey("  AIzaTestKey123  "))
-    assertTrue(aiRepo.isConfiguredForKey("AIzaTestKey123"))
+    val dummyOldFormat = "AIza" + "DummyTestKey12345678901234"
+    val dummyNewFormat = "AQ." + "DummyTestKey12345678901234"
+    assertEquals(dummyOldFormat, GeminiApiTaskAiRepository.resolveApiKey("  $dummyOldFormat  "))
+    val pastedCurl =
+      """
+      curl "https://generativelanguage.googleapis.com/v1beta/interactions" \
+        -H 'Content-Type: application/json' \
+        -H 'x-goog-api-key: $dummyNewFormat' \
+        -X POST \
+        -d '{"model": "gemini-4-hydrogen", "input": "Hi"}'
+      """.trimIndent()
+    assertEquals(
+      dummyNewFormat,
+      GeminiApiTaskAiRepository.resolveApiKey(pastedCurl),
+    )
+    assertTrue(aiRepo.isConfiguredForKey(dummyOldFormat))
+    assertTrue(aiRepo.isConfiguredForKey(pastedCurl))
     assertFalse(aiRepo.isConfiguredForKey("MY_GEMINI_API_KEY"))
   }
 
@@ -339,19 +354,20 @@ class TaskFlowCoreTest {
 
   @Test
   fun settingsRepositoryPreservesUserPreferences() = runTest {
+    val dummySavedKey = "sample-saved-key-value"
     settingsRepo.updatePreferences {
       it.copy(
         userName = "Богдан",
         colorPreset = ColorSchemePreset.EMERALD_ZEN,
         aiAutoSpeak = false,
-        geminiApiKey = "AIzaSavedUserKey",
+        geminiApiKey = dummySavedKey,
       )
     }
     val restored = settingsRepo.preferencesFlow.first()
     assertEquals("Богдан", restored.userName)
     assertEquals(ColorSchemePreset.EMERALD_ZEN, restored.colorPreset)
     assertFalse(restored.aiAutoSpeak)
-    assertEquals("AIzaSavedUserKey", restored.geminiApiKey)
+    assertEquals(dummySavedKey, restored.geminiApiKey)
   }
 
   @Test

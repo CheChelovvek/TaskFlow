@@ -246,7 +246,7 @@ fun AiAssistantScreen(
             OutlinedTextField(
               value = inlineKey,
               onValueChange = { inlineKey = it },
-              label = { Text("Gemini API Key (AIza...)") },
+              label = { Text("Gemini API Key (AIza... или AQ...)") },
               singleLine = true,
               visualTransformation =
                 if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
